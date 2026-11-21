@@ -7,7 +7,7 @@ extern "C" {
 
 #include <stddef.h>
 #include <stdint.h>
-#include <malloc.h>
+#include <stdlib.h>
 
 /* Wrappers and setters for Klash log handler */
 extern void klash_log_info(const char *payload);

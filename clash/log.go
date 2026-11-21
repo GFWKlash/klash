@@ -4,8 +4,10 @@ package main
 import "C"
 
 import (
-	"github.com/Dreamacro/clash/log"
-	"github.com/Dreamacro/clash/tunnel/statistic"
+	"encoding/json"
+
+	"github.com/metacubex/mihomo/log"
+	"github.com/metacubex/mihomo/tunnel/statistic"
 )
 
 var (
@@ -20,7 +22,11 @@ func redirectLogToKlash() {
 		defer log.UnSubscribe(sub)
 
 		for item := range sub {
-			msg := item.(*log.Event)
+			if !enableRedirect {
+				break
+			}
+
+			msg := item
 
 			payload := C.CString(msg.Payload)
 
@@ -35,10 +41,6 @@ func redirectLogToKlash() {
 				C.klash_log_debug(payload)
 			case log.SILENT:
 				C.klash_log_verbose(payload)
-			}
-
-			if !enableRedirect {
-				break
 			}
 		}
 	}()
@@ -68,6 +70,29 @@ func getTotalTrafficStatistic(upload, download *C.uint64_t) {
 //export resetTrafficStatistic
 func resetTrafficStatistic() {
 	statistic.DefaultManager.ResetStatistic()
+}
+
+//export getConnectionsSnapshot
+// JSON snapshot of the active connections, same shape as the REST
+// /connections endpoint. Returns an error string on marshalling failure.
+func getConnectionsSnapshot() *C.char {
+	snapshot := statistic.DefaultManager.Snapshot()
+
+	data, err := json.Marshal(snapshot)
+	if err != nil {
+		return C.CString(err.Error())
+	}
+	return C.CString(string(data))
+}
+
+//export closeConnection
+// Close an active connection by its id (uuid from the snapshot).
+func closeConnection(id *C.char) bool {
+	tracker := statistic.DefaultManager.Get(C.GoString(id))
+	if tracker == nil {
+		return false
+	}
+	return tracker.Close() == nil
 }
 
 //export getConfigLogLevel

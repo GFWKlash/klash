@@ -4,12 +4,12 @@ package main
 import "C"
 
 import (
-	"github.com/Dreamacro/clash/hub/executor"
-	"github.com/Dreamacro/clash/config"
-	P "github.com/Dreamacro/clash/listener"
-	"github.com/Dreamacro/clash/tunnel"
-	"github.com/Dreamacro/clash/component/resolver"
-	"github.com/Dreamacro/clash/log"
+	"github.com/metacubex/mihomo/hub/executor"
+	"github.com/metacubex/mihomo/config"
+	P "github.com/metacubex/mihomo/listener"
+	"github.com/metacubex/mihomo/tunnel"
+	"github.com/metacubex/mihomo/component/resolver"
+	"github.com/metacubex/mihomo/log"
 )
 
 var (
@@ -156,16 +156,15 @@ func setConfigHTTPPort(port *C.uint16_t) bool {
 	portInt := int(*port)
 
 	ports := P.GetPorts()
-	tcpIn := tunnel.TCPIn()
 	if cachedConfig != nil {
 		if cachedConfig.Inbound.Port == portInt {
-			P.ReCreateHTTP(notZeroOrDefault(portInt, ports.Port), tcpIn)
+			P.ReCreateHTTP(notZeroOrDefault(portInt, ports.Port), tunnel.Tunnel)
 			forceUpdateGeneralConfig()
 			return true
 		}
 	} else {
 		// Force set and ignore the result
-		P.ReCreateHTTP(notZeroOrDefault(portInt, ports.Port), tcpIn)
+		P.ReCreateHTTP(notZeroOrDefault(portInt, ports.Port), tunnel.Tunnel)
 	}
 	return false
 }
@@ -176,17 +175,15 @@ func setConfigSocksPort(port *C.uint16_t) bool {
 	portInt := int(*port)
 
 	ports := P.GetPorts()
-	tcpIn := tunnel.TCPIn()
-	udpIn := tunnel.UDPIn()
 	if cachedConfig != nil {
 		if cachedConfig.Inbound.SocksPort == portInt {
-			P.ReCreateSocks(notZeroOrDefault(portInt, ports.SocksPort), tcpIn, udpIn)
+			P.ReCreateSocks(notZeroOrDefault(portInt, ports.SocksPort), tunnel.Tunnel)
 			forceUpdateGeneralConfig()
 			return true
 		}
 	} else {
 		// Force set and ignore the result
-		P.ReCreateSocks(notZeroOrDefault(portInt, ports.SocksPort), tcpIn, udpIn)
+		P.ReCreateSocks(notZeroOrDefault(portInt, ports.SocksPort), tunnel.Tunnel)
 	}
 	return false
 }
@@ -198,17 +195,15 @@ func setConfigRedirPort(port *C.uint16_t) bool {
 	portInt := int(*port)
 
 	ports := P.GetPorts()
-	tcpIn := tunnel.TCPIn()
-	udpIn := tunnel.UDPIn()
 	if cachedConfig != nil {
 		if cachedConfig.Inbound.RedirPort == portInt {
-			P.ReCreateRedir(notZeroOrDefault(portInt, ports.RedirPort), tcpIn, udpIn)
+			P.ReCreateRedir(notZeroOrDefault(portInt, ports.RedirPort), tunnel.Tunnel)
 			forceUpdateGeneralConfig()
 			return true
 		}
 	} else {
 		// Force set and ignore the result
-		P.ReCreateRedir(notZeroOrDefault(portInt, ports.RedirPort), tcpIn, udpIn)
+		P.ReCreateRedir(notZeroOrDefault(portInt, ports.RedirPort), tunnel.Tunnel)
 	}
 	return false
 }
@@ -219,17 +214,15 @@ func setConfigTProxyPort(port *C.uint16_t) bool {
 	portInt := int(*port)
 
 	ports := P.GetPorts()
-	tcpIn := tunnel.TCPIn()
-	udpIn := tunnel.UDPIn()
 	if cachedConfig != nil {
 		if cachedConfig.Inbound.TProxyPort == portInt {
-			P.ReCreateTProxy(notZeroOrDefault(portInt, ports.TProxyPort), tcpIn, udpIn)
+			P.ReCreateTProxy(notZeroOrDefault(portInt, ports.TProxyPort), tunnel.Tunnel)
 			forceUpdateGeneralConfig()
 			return true
 		}
 	} else {
 		// Force set and ignore the result
-		P.ReCreateTProxy(notZeroOrDefault(portInt, ports.TProxyPort), tcpIn, udpIn)
+		P.ReCreateTProxy(notZeroOrDefault(portInt, ports.TProxyPort), tunnel.Tunnel)
 	}
 	return false
 }
@@ -240,22 +233,21 @@ func setConfigMixedPort(port *C.uint16_t) bool {
 	portInt := int(*port)
 
 	ports := P.GetPorts()
-	tcpIn := tunnel.TCPIn()
-	udpIn := tunnel.UDPIn()
 	if cachedConfig != nil {
 		if cachedConfig.Inbound.MixedPort == portInt {
-			P.ReCreateMixed(notZeroOrDefault(portInt, ports.MixedPort), tcpIn, udpIn)
+			P.ReCreateMixed(notZeroOrDefault(portInt, ports.MixedPort), tunnel.Tunnel)
 			forceUpdateGeneralConfig()
 			return true
 		}
 	} else {
 		// Force set and ignore the result
-		P.ReCreateMixed(notZeroOrDefault(portInt, ports.MixedPort), tcpIn, udpIn)
+		P.ReCreateMixed(notZeroOrDefault(portInt, ports.MixedPort), tunnel.Tunnel)
 	}
 	return false
 }
 
 //export setConfigTunnelMode
+// Mode enum values follow mihomo: Global=0, Rule=1, Direct=2
 func setConfigTunnelMode(mode *C.int32_t) bool {
 	lazyLoadGeneralConfig()
 	modeEnum := tunnel.TunnelMode(int(*mode))

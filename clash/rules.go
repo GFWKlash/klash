@@ -4,8 +4,8 @@ package main
 import "C"
 
 import (
-	"github.com/Dreamacro/clash/tunnel"
-	ClashConstant "github.com/Dreamacro/clash/constant"
+	"github.com/metacubex/mihomo/tunnel"
+	ClashConstant "github.com/metacubex/mihomo/constant"
 )
 
 type KlashRule struct {

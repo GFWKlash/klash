@@ -4,21 +4,19 @@ import (
 	"C"
 	"encoding/json"
 	"fmt"
-	"io/ioutil"
 	"net"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 
-	"github.com/Dreamacro/clash/config"
-	"github.com/Dreamacro/clash/constant"
-	"github.com/Dreamacro/clash/hub/executor"
-	"github.com/Dreamacro/clash/hub/route"
-	"github.com/Dreamacro/clash/log"
+	"github.com/metacubex/mihomo/config"
+	"github.com/metacubex/mihomo/constant"
+	"github.com/metacubex/mihomo/hub/executor"
+	"github.com/metacubex/mihomo/hub/route"
+	"github.com/metacubex/mihomo/log"
 	"github.com/oschwald/geoip2-golang"
 	"github.com/phayes/freeport"
-	ClashConstant "github.com/Dreamacro/clash/constant"
 )
 
 func isAddrValid(addr string) bool {
@@ -57,6 +55,11 @@ func checkPortAvailable(port int) bool {
 	return true
 }
 
+//export setClashHomeDir
+func setClashHomeDir(path *C.char) {
+	constant.SetHomeDir(C.GoString(path))
+}
+
 //export initClashCore
 func initClashCore() {
 	configFile := filepath.Join(constant.Path.HomeDir(), constant.Path.Config())
@@ -67,7 +70,7 @@ func readConfig(path string) ([]byte, error) {
 	if _, err := os.Stat(path); os.IsNotExist(err) {
 		return nil, err
 	}
-	data, err := ioutil.ReadFile(path)
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +79,6 @@ func readConfig(path string) ([]byte, error) {
 	}
 	return data, err
 }
-
 
 func parseDefaultConfigThenStart(checkPort, allowLan bool) (*config.Config, error) {
 	buf, err := readConfig(constant.Path.Config())
@@ -111,7 +113,8 @@ func parseDefaultConfigThenStart(checkPort, allowLan bool) (*config.Config, erro
 	}
 
 	rawCfg.ExternalUI = ""
-	rawCfg.Profile.StoreSelected = false
+	// Persist selected proxies between runs (cache.db under the home dir)
+	rawCfg.Profile.StoreSelected = true
 	if checkPort {
 		if !isAddrValid(rawCfg.ExternalController) {
 			port, err := freeport.GetFreePort()
@@ -134,7 +137,14 @@ func parseDefaultConfigThenStart(checkPort, allowLan bool) (*config.Config, erro
 	if err != nil {
 		return nil, err
 	}
-	go route.Start(cfg.General.ExternalController, cfg.General.Secret)
+
+	// mihomo replaced route.Start(addr, secret) with ReCreateServer; the REST
+	// controller must be up before ApplyConfig, mirroring hub.ApplyConfig.
+	route.ReCreateServer(&route.Config{
+		Addr:    cfg.Controller.ExternalController,
+		Secret:  cfg.Controller.Secret,
+		IsDebug: cfg.General.LogLevel == log.DEBUG,
+	})
 	executor.ApplyConfig(cfg, true)
 	return cfg, nil
 }
@@ -162,8 +172,8 @@ func run(checkConfig, allowLan bool) *C.char {
 	}
 
 	portInfo := map[string]string{
-		"externalController": cfg.General.ExternalController,
-		"secret":             cfg.General.Secret,
+		"externalController": cfg.Controller.ExternalController,
+		"secret":             cfg.Controller.Secret,
 	}
 
 	jsonString, err := json.Marshal(portInfo)
@@ -185,6 +195,8 @@ func clashUpdateConfig(path *C.char) *C.char {
 	if err != nil {
 		return C.CString(err.Error())
 	}
+	// Note: with force=false the REST controller address is not recreated;
+	// profile switching should keep the same external-controller.
 	executor.ApplyConfig(cfg, false)
 	return C.CString("success")
 }
@@ -217,7 +229,7 @@ func verifyGEOIPDataBase() bool {
 
 //export getClashVersion
 func getClashVersion() *C.char {
-	return C.CString(ClashConstant.Version)
+	return C.CString(constant.Version)
 }
 
 func main() {

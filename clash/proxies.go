@@ -4,8 +4,12 @@ package main
 import "C"
 
 import (
-	"github.com/Dreamacro/clash/tunnel"
-	ClashConstant "github.com/Dreamacro/clash/constant"
+	"context"
+	"time"
+
+	"github.com/metacubex/mihomo/adapter/outboundgroup"
+	"github.com/metacubex/mihomo/tunnel"
+	ClashConstant "github.com/metacubex/mihomo/constant"
 )
 
 var (
@@ -13,6 +17,17 @@ var (
 	cachedProxiesName []string = nil
 )
 
+// getProxy looks a proxy up by name and refreshes the cached name list when
+// the key is no longer present (e.g. after a config switch).
+func getProxy(key string) (ClashConstant.Proxy, bool) {
+	proxies := tunnel.Proxies()
+	proxy, found := proxies[key]
+	if !found {
+		// Update list
+		updateProxies(proxies)
+	}
+	return proxy, found
+}
 
 //export forceUpdateProxies
 func forceUpdateProxies() {
@@ -59,12 +74,8 @@ func getProxyKeyAt(cIndex *C.uint64_t) *C.char {
 func getProxyName(k *C.char) *C.char {
 	key := C.GoString(k)
 
-	proxies := tunnel.Proxies()
-	if proxy, found := proxies[key]; found {
+	if proxy, found := getProxy(key); found {
 		return C.CString(proxy.Name())
-	} else {
-		// Update list
-		updateProxies(proxies)
 	}
 
 	return C.CString("")
@@ -74,29 +85,142 @@ func getProxyName(k *C.char) *C.char {
 func getProxyType(k *C.char) C.int32_t {
 	key := C.GoString(k)
 
-	proxies := tunnel.Proxies()
-	if proxy, found := proxies[key]; found {
+	if proxy, found := getProxy(key); found {
 		return C.int32_t(proxy.Type())
-	} else {
-		// Update list
-		updateProxies(proxies)
 	}
 
 	return C.int32_t(-1)
 }
 
-// TODO: Convert type to type string
+//export getProxyTypeString
+func getProxyTypeString(k *C.char) *C.char {
+	key := C.GoString(k)
+
+	if proxy, found := getProxy(key); found {
+		return C.CString(proxy.Type().String())
+	}
+
+	return C.CString("")
+}
+
+//export getProxyIsGroup
+func getProxyIsGroup(k *C.char) bool {
+	key := C.GoString(k)
+
+	if proxy, found := getProxy(key); found {
+		_, isGroup := proxy.Adapter().(outboundgroup.ProxyGroup)
+		return isGroup
+	}
+
+	return false
+}
+
+//export getProxyNow
+// Current selection of a proxy group; for a plain proxy its own name.
+func getProxyNow(k *C.char) *C.char {
+	key := C.GoString(k)
+
+	if proxy, found := getProxy(key); found {
+		if group, isGroup := proxy.Adapter().(outboundgroup.ProxyGroup); isGroup {
+			return C.CString(group.Now())
+		}
+		return C.CString(proxy.Name())
+	}
+
+	return C.CString("")
+}
+
+//export getProxyGroupCount
+// Number of nodes inside a proxy group; 0 for a plain proxy.
+func getProxyGroupCount(k *C.char) C.uint64_t {
+	key := C.GoString(k)
+
+	if proxy, found := getProxy(key); found {
+		if group, isGroup := proxy.Adapter().(outboundgroup.ProxyGroup); isGroup {
+			return C.uint64_t(len(group.Proxies()))
+		}
+	}
+
+	return C.uint64_t(0)
+}
+
+//export getProxyGroupProxyAt
+// Node name at the given index inside a proxy group.
+func getProxyGroupProxyAt(k *C.char, cIndex *C.uint64_t) *C.char {
+	key := C.GoString(k)
+
+	if proxy, found := getProxy(key); found {
+		if group, isGroup := proxy.Adapter().(outboundgroup.ProxyGroup); isGroup {
+			members := group.Proxies()
+			index := int(*cIndex)
+			if index < len(members) {
+				return C.CString(members[index].Name())
+			}
+			return C.CString("")
+		}
+	}
+
+	return C.CString("")
+}
+
+//export selectProxy
+// Switch the selection of a proxy group. Returns "success" or the error text.
+func selectProxy(group, name *C.char) *C.char {
+	groupKey := C.GoString(group)
+	nodeName := C.GoString(name)
+
+	proxy, found := getProxy(groupKey)
+	if !found {
+		return C.CString("proxy group not found: " + groupKey)
+	}
+
+	selectable, ok := proxy.Adapter().(outboundgroup.SelectAble)
+	if !ok {
+		return C.CString("proxy is not selectable: " + groupKey)
+	}
+
+	if err := selectable.Set(nodeName); err != nil {
+		return C.CString(err.Error())
+	}
+
+	return C.CString("success")
+}
+
+//export urlTestDelay
+// Active delay test of a proxy (URLTest), delay in ms, -1 on failure.
+// Pass an empty url to use the default test URL.
+func urlTestDelay(k *C.char, url *C.char, timeoutMs C.int32_t) C.int32_t {
+	key := C.GoString(k)
+	testURL := C.GoString(url)
+	if testURL == "" {
+		testURL = ClashConstant.DefaultTestURL
+	}
+
+	timeout := time.Duration(int(timeoutMs)) * time.Millisecond
+	if timeout <= 0 {
+		timeout = 5 * time.Second
+	}
+
+	if proxy, found := getProxy(key); found {
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		defer cancel()
+		delay, err := proxy.URLTest(ctx, testURL, nil)
+		if err != nil {
+			return C.int32_t(-1)
+		}
+		return C.int32_t(delay)
+	}
+
+	return C.int32_t(-1)
+}
 
 //export getProxyLastDelay
+// Last measured delay in ms, 0xFFFF if unknown.
 func getProxyLastDelay(k *C.char) C.uint16_t {
 	key := C.GoString(k)
 
-	proxies := tunnel.Proxies()
-	if proxy, found := proxies[key]; found {
-		return C.uint16_t(proxy.LastDelay())
-	} else {
-		// Update list
-		updateProxies(proxies)
+	if proxy, found := getProxy(key); found {
+		return C.uint16_t(proxy.LastDelayForTestUrl(ClashConstant.DefaultTestURL))
 	}
 
 	return C.uint16_t(0xFFFF)
@@ -106,12 +230,8 @@ func getProxyLastDelay(k *C.char) C.uint16_t {
 func getProxyAlive(k *C.char) bool {
 	key := C.GoString(k)
 
-	proxies := tunnel.Proxies()
-	if proxy, found := proxies[key]; found {
-		return proxy.Alive()
-	} else {
-		// Update list
-		updateProxies(proxies)
+	if proxy, found := getProxy(key); found {
+		return proxy.AliveForTestUrl(ClashConstant.DefaultTestURL)
 	}
 
 	return false
@@ -121,12 +241,8 @@ func getProxyAlive(k *C.char) bool {
 func getProxySupportUDP(k *C.char) bool {
 	key := C.GoString(k)
 
-	proxies := tunnel.Proxies()
-	if proxy, found := proxies[key]; found {
+	if proxy, found := getProxy(key); found {
 		return proxy.SupportUDP()
-	} else {
-		// Update list
-		updateProxies(proxies)
 	}
 
 	return false
@@ -136,12 +252,8 @@ func getProxySupportUDP(k *C.char) bool {
 func getProxyAddr(k *C.char) *C.char {
 	key := C.GoString(k)
 
-	proxies := tunnel.Proxies()
-	if proxy, found := proxies[key]; found {
+	if proxy, found := getProxy(key); found {
 		return C.CString(proxy.Addr())
-	} else {
-		// Update list
-		updateProxies(proxies)
 	}
 
 	return C.CString("")
