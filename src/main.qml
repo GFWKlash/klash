@@ -18,6 +18,9 @@ Maui.ApplicationWindow
     id: root
     title: "Klash"
 
+    // Tab to select when the Data page is opened (snapshot/test hook)
+    property int initialDataTab: -1
+
     function openPage(index, group)
     {
         // 0 = Home, 1 = Proxies, 2 = Profiles, 3 = Data, 4 = Settings
@@ -33,6 +36,8 @@ Maui.ApplicationWindow
             break
         case 3:
             _stackView.replace(_dataPageComp)
+            if (root.initialDataTab >= 0)
+                _stackView.currentItem.initialTab = root.initialDataTab
             break
         case 4:
             _stackView.replace(_settingsPageComp)
@@ -126,22 +131,13 @@ Maui.ApplicationWindow
         }
     }
 
-    // TODO(M6): connections, logs and rules views
     Component
     {
         id: _dataPageComp
 
-        Maui.Page
+        DataPage
         {
             Maui.Controls.showCSD: true
-            headBar.visible: !root.isWide
-
-            Label
-            {
-                anchors.centerIn: parent
-                opacity: 0.6
-                text: i18n("Connections, logs and rules will arrive in a later milestone")
-            }
         }
     }
 

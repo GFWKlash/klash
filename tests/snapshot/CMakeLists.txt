@@ -5,6 +5,10 @@ set(SNAPSHOT_SRCS
     ${CMAKE_SOURCE_DIR}/src/helpers/ProfileController.cpp
     ${CMAKE_SOURCE_DIR}/src/models/ProxiesModel.cpp
     ${CMAKE_SOURCE_DIR}/src/models/ProxyGroupModel.cpp
+    ${CMAKE_SOURCE_DIR}/src/models/ConnectionsModel.cpp
+    ${CMAKE_SOURCE_DIR}/src/models/LogModel.cpp
+    ${CMAKE_SOURCE_DIR}/src/models/RulesModel.cpp
+    ${CMAKE_SOURCE_DIR}/src/log/KlashRedirectLog.cpp
     # AUTORCC embeds the real app's QML and assets
     ${CMAKE_SOURCE_DIR}/src/qml.qrc
     ${CMAKE_SOURCE_DIR}/src/lib_assets.qrc
@@ -16,6 +20,7 @@ target_include_directories(klash_snapshot PRIVATE
     ${CMAKE_SOURCE_DIR}/src
     ${CMAKE_SOURCE_DIR}/src/helpers
     ${CMAKE_SOURCE_DIR}/src/models
+    ${CMAKE_SOURCE_DIR}/src/log
     ${CMAKE_SOURCE_DIR}/clash)
 
 set(KLASH_QML_IMPORT_DIR "" CACHE PATH "Extra QML import directory")

@@ -33,6 +33,9 @@
 #include <ProfileController.h>
 #include <ProxiesModel.h>
 #include <ProxyGroupModel.h>
+#include <ConnectionsModel.h>
+#include <LogModel.h>
+#include <RulesModel.h>
 #include <KlashRedirectLog.h>
 
 #define KLASH_URI "org.maui.klash"
@@ -105,8 +108,11 @@ int main(int argc, char *argv[])
 #endif
     qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "KlashCore", KlashCore::instance());
     qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "Profiles", ProfileController::instance());
+    qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "Logs", LogModel::instance());
     qmlRegisterType<ProxiesModel>(KLASH_URI, 1, 0, "ProxiesModel");
     qmlRegisterType<ProxyGroupModel>(KLASH_URI, 1, 0, "ProxyGroupModel");
+    qmlRegisterType<ConnectionsModel>(KLASH_URI, 1, 0, "ConnectionsModel");
+    qmlRegisterType<RulesModel>(KLASH_URI, 1, 0, "RulesModel");
 
     // Daemonize the backend and notifier
 #if defined(Q_OS_ANDROID) || defined(Q_OS_IOS)

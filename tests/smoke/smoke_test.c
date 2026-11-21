@@ -251,6 +251,22 @@ int main(void)
         check(r && strcmp(r, "success") != 0, "unknown provider rejected", r);
     }
 
+    /* --- hot config setters --- */
+    {
+        uint16_t newPort = 17891;
+        setConfigMixedPort(&newPort);
+        uint16_t current = 0;
+        getConfigMixedPort(&current);
+        snprintf(countbuf, sizeof(countbuf), "%d", current);
+        check(current == 17891, "setConfigMixedPort hot applied", countbuf);
+
+        uint16_t restore = 7892;
+        setConfigMixedPort(&restore);
+        getConfigMixedPort(&current);
+        snprintf(countbuf, sizeof(countbuf), "%d", current);
+        check(current == 7892, "port restored", countbuf);
+    }
+
     /* --- REST controller --- */
     char restcmd[512];
     snprintf(restcmd, sizeof(restcmd),

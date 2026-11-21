@@ -5,6 +5,7 @@
         <file>views/ProxiesPage.qml</file>
         <file>views/ProfilesPage.qml</file>
         <file>views/SettingsPage.qml</file>
+        <file>views/DataPage.qml</file>
         <file>views/DesktopSidebar.qml</file>
     </qresource>
 </RCC>

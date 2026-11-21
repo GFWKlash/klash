@@ -9,6 +9,9 @@ set(klash_SRCS
     helpers/ProfileController.cpp
     models/ProxiesModel.cpp
     models/ProxyGroupModel.cpp
+    models/ConnectionsModel.cpp
+    models/LogModel.cpp
+    models/RulesModel.cpp
     log/KlashRedirectLog.cpp
 )
 

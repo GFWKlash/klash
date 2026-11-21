@@ -30,6 +30,10 @@
 #include "ProfileController.h"
 #include "ProxiesModel.h"
 #include "ProxyGroupModel.h"
+#include "ConnectionsModel.h"
+#include "LogModel.h"
+#include "RulesModel.h"
+#include "KlashRedirectLog.h"
 
 #define KLASH_URI "org.maui.klash"
 
@@ -60,8 +64,11 @@ int main(int argc, char *argv[])
 #endif
     qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "KlashCore", KlashCore::instance());
     qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "Profiles", ProfileController::instance());
+    qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "Logs", LogModel::instance());
     qmlRegisterType<ProxiesModel>(KLASH_URI, 1, 0, "ProxiesModel");
     qmlRegisterType<ProxyGroupModel>(KLASH_URI, 1, 0, "ProxyGroupModel");
+    qmlRegisterType<ConnectionsModel>(KLASH_URI, 1, 0, "ConnectionsModel");
+    qmlRegisterType<RulesModel>(KLASH_URI, 1, 0, "RulesModel");
 
     // page < 0 loads a page directly to surface its own compile errors
     const QUrl directUrl = page == -1 ? QUrl(QStringLiteral("qrc:/views/ProxiesPage.qml"))
@@ -80,6 +87,9 @@ int main(int argc, char *argv[])
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
     window->resize(1100, 720);
 
+    KlashRedirectLog logRedirector;
+    logRedirector.enableRedirect();
+
     KlashCore::instance()->startCore();
 
     // E2E helpers: import a profile once the core is up, to exercise the
@@ -97,6 +107,9 @@ int main(int argc, char *argv[])
         }
     });
 
+    if (argc > 5) {
+        window->setProperty("initialDataTab", QString::fromLocal8Bit(argv[5]).toInt());
+    }
     if (page > 0) {
         // Optional group name drills into the proxies page member list
         const QString group = argc > 4 ? QString::fromLocal8Bit(argv[4]) : QString();
