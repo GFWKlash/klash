@@ -38,16 +38,23 @@ Maui.Page
 
         MenuItem
         {
+            text: i18n("Profiles")
+            icon.name: "document-import"
+            onTriggered: root.openPage(2)
+        }
+
+        MenuItem
+        {
             text: i18n("Data")
             icon.name: "dashboard-show"
-            onTriggered: root.openPage(2)
+            onTriggered: root.openPage(3)
         }
 
         MenuItem
         {
             text: i18n("Settings")
             icon.name: "settings-configure"
-            onTriggered: root.openPage(3)
+            onTriggered: root.openPage(4)
         }
     }
 

@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdbool.h>
 #include <unistd.h>
 #include <sys/stat.h>
 
@@ -262,6 +263,33 @@ int main(void)
              "curl -s -m 5 http://" CONTROLLER "/proxies | grep -q GLaDOS");
     int rc = system(restcmd);
     check(rc == 0, "REST /proxies contains GLaDOS", NULL);
+
+    /* --- explicit config file switching (profiles) --- */
+    {
+        char altPath[512];
+        snprintf(altPath, sizeof(altPath), "%s/config-alt.yaml", SMOKE_HOME);
+        FILE *af = fopen(altPath, "w");
+        if (af) {
+            fprintf(af, "mixed-port: 17890\nmode: global\nlog-level: info\n");
+            fclose(af);
+
+            setClashConfigFile(altPath);
+            char *res2 = run(true, false);
+            check(res2 && res2[0] == '{', "run() with explicit config path", res2);
+            free(res2);
+
+            uint16_t mixed = 0;
+            getConfigMixedPort(&mixed);
+            snprintf(countbuf, sizeof(countbuf), "%d", mixed);
+            check(mixed == 17890, "explicit config applied (mixed-port)", countbuf);
+
+            int32_t mode = -1;
+            getConfigTunnelMode(&mode);
+            snprintf(countbuf, sizeof(countbuf), "%d (expect Global=0)", mode);
+            check(mode == 0, "explicit config applied (mode Global)", countbuf);
+        }
+    }
+
 
     printf("\n[smoke] %s (%d failure%s)\n", failures == 0 ? "OK" : "FAILED",
            failures, failures == 1 ? "" : "s");

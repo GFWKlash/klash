@@ -3,6 +3,7 @@
         <file>main.qml</file>
         <file>views/HomePage.qml</file>
         <file>views/ProxiesPage.qml</file>
+        <file>views/ProfilesPage.qml</file>
         <file>views/DesktopSidebar.qml</file>
     </qresource>
 </RCC>

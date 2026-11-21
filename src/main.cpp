@@ -30,6 +30,7 @@
 #include <iostream>
 
 #include <KlashCore.h>
+#include <ProfileController.h>
 #include <ProxiesModel.h>
 #include <ProxyGroupModel.h>
 #include <KlashRedirectLog.h>
@@ -103,6 +104,7 @@ int main(int argc, char *argv[])
     engine.addImportPath(QStringLiteral(KLASH_QML_IMPORT_DIR));
 #endif
     qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "KlashCore", KlashCore::instance());
+    qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "Profiles", ProfileController::instance());
     qmlRegisterType<ProxiesModel>(KLASH_URI, 1, 0, "ProxiesModel");
     qmlRegisterType<ProxyGroupModel>(KLASH_URI, 1, 0, "ProxyGroupModel");
 
@@ -128,10 +130,30 @@ int main(int argc, char *argv[])
     QObject::connect(core, &KlashCore::coreRunningChanged, toggleClashCore, updateToggleText);
     updateToggleText();
 
-    // TODO(M5): profile menu with quick switching
+    // Profile submenu with quick switching
+    auto *profiles = ProfileController::instance();
     QMenu *profileMenu = menu->addMenu(QIcon::fromTheme("document-preview"), i18n("Profile"));
-    profileMenu->addAction(QIcon::fromTheme("document-new"), i18n("Add"))->setEnabled(false);
-    profileMenu->addAction(QIcon::fromTheme("document-import"), i18n("Import"))->setEnabled(false);
+    auto rebuildProfileMenu = [profileMenu, profiles]() {
+        profileMenu->clear();
+        const QVariantList entries = profiles->profiles();
+        if (entries.isEmpty()) {
+            profileMenu->addAction(i18n("(no profiles)"))->setEnabled(false);
+        }
+        for (const QVariant &v : entries) {
+            const QVariantMap p = v.toMap();
+            const QString id = p.value(QStringLiteral("id")).toString();
+            QAction *action = profileMenu->addAction(
+                p.value(QStringLiteral("name")).toString());
+            action->setCheckable(true);
+            action->setChecked(id == profiles->activeProfile());
+            QObject::connect(action, &QAction::triggered, profiles, [profiles, id]() {
+                profiles->activate(id);
+            });
+        }
+    };
+    rebuildProfileMenu();
+    QObject::connect(profiles, &ProfileController::profilesChanged,
+                     profileMenu, rebuildProfileMenu);
 
     menu->addSeparator();
     menu->addAction(QIcon::fromTheme("application-exit"), i18n("Quit"), []() { qApp->quit(); });
@@ -150,7 +172,9 @@ int main(int argc, char *argv[])
     const QUrl url("qrc:/main.qml");
     engine.load(url);
 
-    // Bring up the embedded core right away
+    // Bring up the embedded core right away, loading the active profile
+    // when one exists
+    KlashCore::instance()->setConfigOverride(ProfileController::instance()->activeProfilePath());
     KlashCore::instance()->startCore();
 
     return app.exec();

@@ -6,6 +6,7 @@
 set(klash_SRCS
     main.cpp
     helpers/KlashCore.cpp
+    helpers/ProfileController.cpp
     models/ProxiesModel.cpp
     models/ProxyGroupModel.cpp
     log/KlashRedirectLog.cpp
@@ -56,7 +57,7 @@ endif()
 
 target_link_libraries(${PROJECT_NAME}
     MauiKit4
-    Qt6::Quick Qt6::Qml
+    Qt6::Quick Qt6::Qml Qt6::Network
     KF6::CoreAddons KF6::I18n)
 
 # Link to the embedded mihomo core (cgo c-archive)

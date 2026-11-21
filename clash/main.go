@@ -71,6 +71,12 @@ func getClashConfigPath() *C.char {
 	return C.CString(constant.Path.Config())
 }
 
+//export setClashConfigFile
+// Overrides the config file path used by the next run() (profile support).
+func setClashConfigFile(path *C.char) {
+	constant.SetConfig(C.GoString(path))
+}
+
 func readConfig(path string) ([]byte, error) {
 	if _, err := os.Stat(path); os.IsNotExist(err) {
 		return nil, err

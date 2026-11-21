@@ -29,6 +29,10 @@ Item
             icon: "network-server"
         }
         ListElement {
+            label: "Profiles"
+            icon: "document-import"
+        }
+        ListElement {
             label: "Data"
             icon: "dashboard-show"
         }

@@ -45,6 +45,9 @@ public:
 
     Q_INVOKABLE void startCore();
     Q_INVOKABLE void stopCore();
+    // Use a specific config file for the next start (profile support);
+    // an empty path falls back to the default config
+    Q_INVOKABLE void setConfigOverride(const QString &path);
     // Mode enum follows mihomo: Global=0, Rule=1, Direct=2
     Q_INVOKABLE bool setMode(int mode);
     Q_INVOKABLE QString getConfigsJson() const;
@@ -88,6 +91,7 @@ private:
     bool m_coreStarting = false;
     QString m_coreVersion;
     QString m_configPath;
+    QString m_configOverride;
     int m_mode = -1;
     int m_mixedPort = 0;
     QString m_externalController;

@@ -20,7 +20,7 @@ Maui.ApplicationWindow
 
     function openPage(index, group)
     {
-        // 0 = Home, 1 = Proxies, 2 = Data, 3 = Settings
+        // 0 = Home, 1 = Proxies, 2 = Profiles, 3 = Data, 4 = Settings
         switch (index)
         {
         case 1:
@@ -29,9 +29,12 @@ Maui.ApplicationWindow
                 _stackView.currentItem.currentGroup = group
             break
         case 2:
-            _stackView.replace(_dataPageComp)
+            _stackView.replace(_profilesPageComp)
             break
         case 3:
+            _stackView.replace(_dataPageComp)
+            break
+        case 4:
             _stackView.replace(_settingsPageComp)
             break
         default:
@@ -108,6 +111,16 @@ Maui.ApplicationWindow
         id: _proxiesPageComp
 
         ProxiesPage
+        {
+            Maui.Controls.showCSD: true
+        }
+    }
+
+    Component
+    {
+        id: _profilesPageComp
+
+        ProfilesPage
         {
             Maui.Controls.showCSD: true
         }

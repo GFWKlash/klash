@@ -27,6 +27,7 @@
 #include <cstdlib>
 
 #include "KlashCore.h"
+#include "ProfileController.h"
 #include "ProxiesModel.h"
 #include "ProxyGroupModel.h"
 
@@ -58,6 +59,7 @@ int main(int argc, char *argv[])
     engine.addImportPath(QStringLiteral(KLASH_QML_IMPORT_DIR));
 #endif
     qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "KlashCore", KlashCore::instance());
+    qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "Profiles", ProfileController::instance());
     qmlRegisterType<ProxiesModel>(KLASH_URI, 1, 0, "ProxiesModel");
     qmlRegisterType<ProxyGroupModel>(KLASH_URI, 1, 0, "ProxyGroupModel");
 
@@ -79,6 +81,21 @@ int main(int argc, char *argv[])
     window->resize(1100, 720);
 
     KlashCore::instance()->startCore();
+
+    // E2E helpers: import a profile once the core is up, to exercise the
+    // real hot-switch path (activate() -> clashUpdateConfig)
+    QTimer::singleShot(2500, []() {
+        const QByteArray importFile = qgetenv("KLASH_SNAPSHOT_IMPORT_FILE");
+        if (!importFile.isEmpty()) {
+            ProfileController::instance()->importFromFile(
+                QString::fromLocal8Bit(importFile), QStringLiteral("Imported File"));
+        }
+        const QByteArray importUrl = qgetenv("KLASH_SNAPSHOT_IMPORT_URL");
+        if (!importUrl.isEmpty()) {
+            ProfileController::instance()->importFromUrl(
+                QString::fromLocal8Bit(importUrl), QStringLiteral("Imported URL"));
+        }
+    });
 
     if (page > 0) {
         // Optional group name drills into the proxies page member list

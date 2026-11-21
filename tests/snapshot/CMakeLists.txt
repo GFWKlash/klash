@@ -2,6 +2,7 @@
 set(SNAPSHOT_SRCS
     main.cpp
     ${CMAKE_SOURCE_DIR}/src/helpers/KlashCore.cpp
+    ${CMAKE_SOURCE_DIR}/src/helpers/ProfileController.cpp
     ${CMAKE_SOURCE_DIR}/src/models/ProxiesModel.cpp
     ${CMAKE_SOURCE_DIR}/src/models/ProxyGroupModel.cpp
     # AUTORCC embeds the real app's QML and assets
@@ -25,7 +26,7 @@ endif()
 
 target_link_libraries(klash_snapshot
     MauiKit4
-    Qt6::Quick Qt6::Qml
+    Qt6::Quick Qt6::Qml Qt6::Network
     KF6::I18n)
 
 target_link_libraries(klash_snapshot ${CMAKE_SOURCE_DIR}/clash/clash.a pthread)

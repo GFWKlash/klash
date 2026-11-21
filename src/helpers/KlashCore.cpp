@@ -206,6 +206,11 @@ void KlashCore::updateTraffic()
     }
 }
 
+void KlashCore::setConfigOverride(const QString &path)
+{
+    m_configOverride = path;
+}
+
 void KlashCore::startCore()
 {
     if (m_coreRunning || m_coreStarting) {
@@ -217,7 +222,12 @@ void KlashCore::startCore()
 
     (void)QtConcurrent::run([this]() {
         // initClashCore() must have been called first (done in main()).
-        ensureConfigExists(m_configPath);
+        if (m_configOverride.isEmpty()) {
+            ensureConfigExists(m_configPath);
+            setClashConfigFile(m_configPath.toUtf8().data());
+        } else {
+            setClashConfigFile(m_configOverride.toUtf8().data());
+        }
 
         // checkConfig = true lets the core pick free ports when the
         // configured ones are busy; allowLan = false
