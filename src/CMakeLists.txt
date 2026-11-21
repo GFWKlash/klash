@@ -5,7 +5,7 @@
 
 set(klash_SRCS
     main.cpp
-    helpers/ClashCoreHelper.cpp
+    helpers/KlashCore.cpp
     log/KlashRedirectLog.cpp
 )
 

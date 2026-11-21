@@ -109,6 +109,42 @@ fi
 
 build mauikit        maui/mauikit              v4.0.2 -DBUILD_DEMO=OFF
 
+# mauikit v4.0.2 macOS fixes (upstream bugs, applied to the install tree):
+# 1. mauikit.cpp registers WindowControls -> private/macos/WindowControls.qml
+#    on Apple but ships no such file (the source file is WindowControlsMac.qml)
+# 2. private/BaseWindow.qml references Maui.WindowShadow, a linux/android-only
+#    C++ type, which breaks compiling the whole module on macOS
+MAUIKIT_QML="$PREFIX/lib/qml/org/mauikit/controls"
+if [ -d "$MAUIKIT_QML" ]; then
+    if [ ! -f "$MAUIKIT_QML/private/macos/WindowControls.qml" ] && [ -f "$SRC_DIR/mauikit/src/controls.6/private/WindowControlsMac.qml" ]; then
+        mkdir -p "$MAUIKIT_QML/private/macos"
+        cp "$SRC_DIR/mauikit/src/controls.6/private/WindowControlsMac.qml" \
+           "$MAUIKIT_QML/private/macos/WindowControls.qml"
+        echo ">>> installed WindowControlsMac as private/macos/WindowControls.qml"
+    fi
+    python3 - "$MAUIKIT_QML/private/BaseWindow.qml" <<'PYEOF'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+text = p.read_text()
+block = """    // Window shadows for CSD
+    Loader
+    {
+        active: Maui.CSD.enabled && !Maui.Handy.isMobile && Maui.Handy.isLinux
+        asynchronous: true
+        sourceComponent: Maui.WindowShadow
+        {
+            view: control
+            radius: Maui.Style.radiusV
+            strength: 7.8
+        }
+    }
+"""
+if block in text:
+    p.write_text(text.replace(block, "    // Window shadows (linux-only upstream type removed for macOS builds)\n"))
+    print(">>> BaseWindow.qml WindowShadow block removed")
+PYEOF
+fi
+
 echo ""
 echo "All frameworks installed to $PREFIX"
 echo "Configure klash with: cmake -DCMAKE_PREFIX_PATH=$PREFIX ..."

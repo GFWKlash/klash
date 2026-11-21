@@ -1,0 +1,90 @@
+/*
+ * Copyright 2021 GFWK <gofuwako@gmail.com>
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+#pragma once
+
+#include <QObject>
+#include <QTimer>
+
+class KlashCore : public QObject
+{
+    Q_OBJECT
+
+    Q_PROPERTY(bool coreRunning READ coreRunning NOTIFY coreRunningChanged)
+    Q_PROPERTY(bool coreStarting READ coreStarting NOTIFY coreStartingChanged)
+    Q_PROPERTY(QString coreVersion READ coreVersion CONSTANT)
+    Q_PROPERTY(QString configPath READ configPath CONSTANT)
+    Q_PROPERTY(int mode READ mode WRITE setMode NOTIFY modeChanged)
+    Q_PROPERTY(int mixedPort READ mixedPort NOTIFY portsChanged)
+    Q_PROPERTY(QString externalController READ externalController NOTIFY externalControllerChanged)
+    Q_PROPERTY(qint64 realtimeUp READ realtimeUp NOTIFY realtimeTrafficChanged)
+    Q_PROPERTY(qint64 realtimeDown READ realtimeDown NOTIFY realtimeTrafficChanged)
+    Q_PROPERTY(qint64 totalUp READ totalUp NOTIFY totalTrafficChanged)
+    Q_PROPERTY(qint64 totalDown READ totalDown NOTIFY totalTrafficChanged)
+    Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
+
+public:
+    static KlashCore *instance();
+
+    bool coreRunning() const;
+    bool coreStarting() const;
+    QString coreVersion() const;
+    QString configPath() const;
+    int mode() const;
+    int mixedPort() const;
+    QString externalController() const;
+    QString secret() const;
+    qint64 realtimeUp() const;
+    qint64 realtimeDown() const;
+    qint64 totalUp() const;
+    qint64 totalDown() const;
+    QString lastError() const;
+
+    Q_INVOKABLE void startCore();
+    Q_INVOKABLE void stopCore();
+    // Mode enum follows mihomo: Global=0, Rule=1, Direct=2
+    Q_INVOKABLE bool setMode(int mode);
+    Q_INVOKABLE QString getConfigsJson() const;
+
+signals:
+    void coreRunningChanged();
+    void coreStartingChanged();
+    void modeChanged();
+    void portsChanged();
+    void externalControllerChanged();
+    void realtimeTrafficChanged();
+    void totalTrafficChanged();
+    void lastErrorChanged();
+    void coreStarted();
+    void coreStopped();
+    void coreStartFailed(const QString &reason);
+
+private:
+    explicit KlashCore(QObject *parent = nullptr);
+
+    void setCoreRunning(bool running);
+    void setCoreStarting(bool starting);
+    void setLastError(const QString &error);
+    void readModeFromCore();
+    void readPortsFromCore();
+    void updateTraffic();
+
+    QTimer m_trafficTimer;
+
+    bool m_coreRunning = false;
+    bool m_coreStarting = false;
+    QString m_coreVersion;
+    QString m_configPath;
+    int m_mode = -1;
+    int m_mixedPort = 0;
+    QString m_externalController;
+    QString m_secret;
+    qint64 m_realtimeUp = 0;
+    qint64 m_realtimeDown = 0;
+    qint64 m_totalUp = 0;
+    qint64 m_totalDown = 0;
+    QString m_lastError;
+};

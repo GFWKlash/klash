@@ -1,9 +1,13 @@
 #include <QCommandLineParser>
 #include <QDate>
+#include <QDir>
 #include <QIcon>
+#include <QLockFile>
+#include <QStandardPaths>
 
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QtQml/QQmlEngine>
 #include <QDebug>
 
 #ifdef Q_OS_ANDROID
@@ -25,7 +29,7 @@
 #include <clash.h>
 #include <iostream>
 
-#include <ClashCoreHelper.h>
+#include <KlashCore.h>
 #include <KlashRedirectLog.h>
 
 #define KLASH_URI "org.maui.klash"
@@ -42,16 +46,25 @@ int main(int argc, char *argv[])
     app.setOrganizationName("Maui");
     app.setWindowIcon(QIcon(":/assets/logo.png"));
 
-    MauiApp::instance ()->setIconName ("qrc:/assets/logo.png");
+    MauiApp::instance()->setIconName("qrc:/assets/logo.png");
 
-    // Prepare clash version
+    // The core is owned by the first process; further instances exit.
+    QLockFile lockFile(QDir::temp().absoluteFilePath("klash.lock"));
+    lockFile.setStaleLockTime(0);
+    if (!lockFile.tryLock(100)) {
+        qDebug() << "[Klash] Another instance is already running";
+        return 0;
+    }
+
+    KLocalizedString::setApplicationDomain("klash");
+
+    // Prepare core version for the About data
     char *clashVersionString = getClashVersion();
     QString qClashVersionString("clash ");
     qClashVersionString += clashVersionString;
-    qDebug() << "[Clash] Core version " << clashVersionString;
+    qDebug() << "[Clash] Core version" << clashVersionString;
     free(clashVersionString);
 
-    KLocalizedString::setApplicationDomain("klash");
     KAboutData about(QStringLiteral("klash"), i18n("Klash"), KLASH_VERSION_STRING, i18n("A Clash frontend."), KAboutLicense::LGPL_V3, i18n("© 2021-%1 Maui Development Team", QString::number(QDate::currentDate().year())), QString(GIT_BRANCH) + "/" + QString(GIT_COMMIT_HASH));
     about.addAuthor(i18n("GFWK"), i18n("Developer"), QStringLiteral("gofuwako@gmail.com"));
     about.setHomepage("https://mauikit.org");
@@ -71,60 +84,53 @@ int main(int argc, char *argv[])
     about.processCommandLine(&parser);
     const QStringList args = parser.positionalArguments();
 
-    // Redirect logs
+    // Redirect core logs into the Qt logging categories
     KlashRedirectLog logRedirector;
     logRedirector.enableRedirect();
 
-    // Init clash core
-    bool clashRunning = false;
+    // Isolate the core home dir inside the app data location, then set the
+    // config file path (must happen before KlashCore reads it)
+    const QString coreHome = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/core";
+    QDir().mkpath(coreHome);
+    setClashHomeDir(coreHome.toUtf8().data());
     initClashCore();
-    // std::cout << "[Clash] Returned " << run(0, 1) << std::endl;
 
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextObject(new KLocalizedContext(&engine));
 #ifdef KLASH_QML_IMPORT_DIR
     engine.addImportPath(QStringLiteral(KLASH_QML_IMPORT_DIR));
 #endif
+    qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "KlashCore", KlashCore::instance());
 
     // Daemonize the backend and notifier
 #if defined(Q_OS_ANDROID) || defined(Q_OS_IOS)
-    // TODO: On Android we may need a service
+    // TODO(M8): On Android we may need a service
 #else
-    // Add menus in systray
-    QMenu* menu = new QMenu;
-    auto toggleClashCore = menu->addAction(QIcon(":/assets/logo.png"), i18n("Run Clash core"));
-    QObject::connect(toggleClashCore, &QAction::triggered, toggleClashCore, [toggleClashCore, &clashRunning]() {
-        // TODO: Toggle and update state
-        if (clashRunning) {
-            toggleClashCore->setText(i18n("Run Clash"));
-            qDebug() << "Stopping Clash core";
-        } else {
-            toggleClashCore->setText(i18n("Stop Clash"));
-            qDebug() << "Starting Clash core";
-        }
-        clashRunning = !clashRunning;
-    });
+    // Systray menu
+    QMenu *menu = new QMenu;
+    auto *core = KlashCore::instance();
 
-    // TODO: Add profile menu
-    //          - profiles
-    QMenu* profileMenu = menu->addMenu(QIcon::fromTheme("document-preview"), i18n("Profile"));
-    /* auto addProfileAction = */
-    profileMenu->addAction(QIcon::fromTheme("document-new"), i18n("Add"));
-    /* auto importProfileAction = */
-    profileMenu->addAction(QIcon::fromTheme("document-import"), i18n("Import"));
-    profileMenu->addSeparator();
-    // TODO: profiles
+    auto toggleClashCore = menu->addAction(QIcon(":/assets/logo.png"), i18n("Run Clash core"));
+    QObject::connect(toggleClashCore, &QAction::triggered, core, [core]() {
+        if (core->coreRunning()) {
+            core->stopCore();
+        } else {
+            core->startCore();
+        }
+    });
+    auto updateToggleText = [toggleClashCore, core]() {
+        toggleClashCore->setText(core->coreRunning() ? i18n("Stop Clash core") : i18n("Run Clash core"));
+    };
+    QObject::connect(core, &KlashCore::coreRunningChanged, toggleClashCore, updateToggleText);
+    updateToggleText();
+
+    // TODO(M5): profile menu with quick switching
+    QMenu *profileMenu = menu->addMenu(QIcon::fromTheme("document-preview"), i18n("Profile"));
+    profileMenu->addAction(QIcon::fromTheme("document-new"), i18n("Add"))->setEnabled(false);
+    profileMenu->addAction(QIcon::fromTheme("document-import"), i18n("Import"))->setEnabled(false);
 
     menu->addSeparator();
-
-    auto configure = menu->addAction(QIcon::fromTheme("configure"), i18n("Configure..."));
-    QObject::connect(configure, &QAction::triggered, configure, [&engine]() {
-        const QUrl url("qrc:/main.qml");
-        engine.load(url);
-        // TODO: How to keep only one instance
-    });
-    menu->addAction(QIcon::fromTheme("application-exit"), i18n("Quit"), [](){qApp->quit();});
-    // TODO: Add profile quick switch
+    menu->addAction(QIcon::fromTheme("application-exit"), i18n("Quit"), []() { qApp->quit(); });
 
     // Set systray
     QSystemTrayIcon systray;
@@ -133,12 +139,15 @@ int main(int argc, char *argv[])
     systray.setVisible(true);
     systray.setContextMenu(menu);
 
-    // Prevent app from closing
+    // Keep running when the window is closed
     app.setQuitOnLastWindowClosed(false);
 #endif
 
     const QUrl url("qrc:/main.qml");
     engine.load(url);
+
+    // Bring up the embedded core right away
+    KlashCore::instance()->startCore();
 
     return app.exec();
 }

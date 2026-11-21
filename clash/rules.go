@@ -4,6 +4,8 @@ package main
 import "C"
 
 import (
+	"sync"
+
 	"github.com/metacubex/mihomo/tunnel"
 	ClashConstant "github.com/metacubex/mihomo/constant"
 )
@@ -15,33 +17,48 @@ type KlashRule struct {
 }
 
 var (
-	// Cached general config, update on modified
+	// Cached rule list, guarded by rulesMutex since the exports can be
+	// called from Qt worker threads concurrently.
 	cachedRules []KlashRule = nil
+	rulesMutex  sync.Mutex
 )
 
-//export forceUpdateRules
-func forceUpdateRules() {
+func buildRules() []KlashRule {
 	rawRules := tunnel.Rules()
 
-	cachedRules = []KlashRule{}
+	rules := make([]KlashRule, 0, len(rawRules))
 	for _, rule := range rawRules {
-		cachedRules = append(cachedRules, KlashRule{
+		rules = append(rules, KlashRule{
 			Type:    rule.RuleType(),
 			Payload: rule.Payload(),
 			Proxy:   rule.Adapter(),
 		})
 	}
+	return rules
+}
+
+//export forceUpdateRules
+func forceUpdateRules() {
+	rules := buildRules()
+
+	rulesMutex.Lock()
+	cachedRules = rules
+	rulesMutex.Unlock()
 }
 
 func lazyLoadRules() {
+	rulesMutex.Lock()
+	defer rulesMutex.Unlock()
 	if cachedRules == nil {
-		forceUpdateRules()
+		cachedRules = buildRules()
 	}
 }
 
 //export getRulesCount
 func getRulesCount() C.uint64_t {
 	lazyLoadRules()
+	rulesMutex.Lock()
+	defer rulesMutex.Unlock()
 	if cachedRules != nil {
 		return C.uint64_t(len(cachedRules))
 	}
@@ -51,6 +68,8 @@ func getRulesCount() C.uint64_t {
 //export getRuleTypeAt
 func getRuleTypeAt(cIndex *C.uint64_t) C.int32_t {
 	lazyLoadRules()
+	rulesMutex.Lock()
+	defer rulesMutex.Unlock()
 	if cachedRules != nil {
 		index := int(*cIndex)
 		if index < len(cachedRules) {
@@ -64,6 +83,8 @@ func getRuleTypeAt(cIndex *C.uint64_t) C.int32_t {
 //export getRuleTypeStringAt
 func getRuleTypeStringAt(cIndex *C.uint64_t) *C.char {
 	lazyLoadRules()
+	rulesMutex.Lock()
+	defer rulesMutex.Unlock()
 	if cachedRules != nil {
 		index := int(*cIndex)
 		if index < len(cachedRules) {
@@ -77,6 +98,8 @@ func getRuleTypeStringAt(cIndex *C.uint64_t) *C.char {
 //export getRulePayloadAt
 func getRulePayloadAt(cIndex *C.uint64_t) *C.char {
 	lazyLoadRules()
+	rulesMutex.Lock()
+	defer rulesMutex.Unlock()
 	if cachedRules != nil {
 		index := int(*cIndex)
 		if index < len(cachedRules) {
@@ -90,6 +113,8 @@ func getRulePayloadAt(cIndex *C.uint64_t) *C.char {
 //export getRuleProxyAt
 func getRuleProxyAt(cIndex *C.uint64_t) *C.char {
 	lazyLoadRules()
+	rulesMutex.Lock()
+	defer rulesMutex.Unlock()
 	if cachedRules != nil {
 		index := int(*cIndex)
 		if index < len(cachedRules) {

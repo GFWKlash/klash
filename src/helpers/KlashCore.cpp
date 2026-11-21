@@ -1,0 +1,313 @@
+/*
+ * Copyright 2021 GFWK <gofuwako@gmail.com>
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+#include "KlashCore.h"
+
+#include <QDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QMetaObject>
+#include <QtConcurrent/QtConcurrentRun>
+
+#include <cstdlib>
+
+#include "clash.h"
+
+namespace
+{
+
+// Minimal config written on first run so the core has something to load;
+// users import their real profiles from the Profiles page later (M5).
+const char *DEFAULT_CONFIG = R"(mixed-port: 7890
+allow-lan: false
+mode: rule
+log-level: info
+profile:
+  store-selected: true
+rules:
+  - MATCH,DIRECT
+)";
+
+bool ensureConfigExists(const QString &path)
+{
+    if (QFile::exists(path)) {
+        return true;
+    }
+
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        return false;
+    }
+    file.write(DEFAULT_CONFIG);
+    return true;
+}
+
+quint64 *upArg(qint64 *v)
+{
+    return reinterpret_cast<quint64 *>(v);
+}
+
+} // namespace
+
+KlashCore::KlashCore(QObject *parent)
+    : QObject(parent)
+{
+    char *version = getClashVersion();
+    m_coreVersion = QString::fromUtf8(version);
+    free(version);
+
+    char *configPath = getClashConfigPath();
+    m_configPath = QString::fromUtf8(configPath);
+    free(configPath);
+
+    connect(&m_trafficTimer, &QTimer::timeout, this, &KlashCore::updateTraffic);
+}
+
+KlashCore *KlashCore::instance()
+{
+    static KlashCore core;
+    return &core;
+}
+
+bool KlashCore::coreRunning() const
+{
+    return m_coreRunning;
+}
+
+bool KlashCore::coreStarting() const
+{
+    return m_coreStarting;
+}
+
+QString KlashCore::coreVersion() const
+{
+    return m_coreVersion;
+}
+
+QString KlashCore::configPath() const
+{
+    return m_configPath;
+}
+
+int KlashCore::mode() const
+{
+    return m_mode;
+}
+
+int KlashCore::mixedPort() const
+{
+    return m_mixedPort;
+}
+
+QString KlashCore::externalController() const
+{
+    return m_externalController;
+}
+
+QString KlashCore::secret() const
+{
+    return m_secret;
+}
+
+qint64 KlashCore::realtimeUp() const
+{
+    return m_realtimeUp;
+}
+
+qint64 KlashCore::realtimeDown() const
+{
+    return m_realtimeDown;
+}
+
+qint64 KlashCore::totalUp() const
+{
+    return m_totalUp;
+}
+
+qint64 KlashCore::totalDown() const
+{
+    return m_totalDown;
+}
+
+QString KlashCore::lastError() const
+{
+    return m_lastError;
+}
+
+void KlashCore::setCoreRunning(bool running)
+{
+    if (m_coreRunning == running) {
+        return;
+    }
+    m_coreRunning = running;
+    Q_EMIT coreRunningChanged();
+}
+
+void KlashCore::setCoreStarting(bool starting)
+{
+    if (m_coreStarting == starting) {
+        return;
+    }
+    m_coreStarting = starting;
+    Q_EMIT coreStartingChanged();
+}
+
+void KlashCore::setLastError(const QString &error)
+{
+    if (m_lastError == error) {
+        return;
+    }
+    m_lastError = error;
+    Q_EMIT lastErrorChanged();
+}
+
+void KlashCore::readModeFromCore()
+{
+    int32_t mode = -1;
+    getConfigTunnelMode(&mode);
+    if (mode >= 0 && m_mode != static_cast<int>(mode)) {
+        m_mode = static_cast<int>(mode);
+        Q_EMIT modeChanged();
+    }
+}
+
+void KlashCore::readPortsFromCore()
+{
+    uint16_t mixed = 0;
+    getConfigMixedPort(&mixed);
+    if (m_mixedPort != static_cast<int>(mixed)) {
+        m_mixedPort = static_cast<int>(mixed);
+        Q_EMIT portsChanged();
+    }
+}
+
+void KlashCore::updateTraffic()
+{
+    qint64 up = 0;
+    qint64 down = 0;
+    getRealtimeTrafficStatistic(upArg(&up), upArg(&down));
+    if (m_realtimeUp != up || m_realtimeDown != down) {
+        m_realtimeUp = up;
+        m_realtimeDown = down;
+        Q_EMIT realtimeTrafficChanged();
+    }
+
+    qint64 totalU = 0;
+    qint64 totalD = 0;
+    getTotalTrafficStatistic(upArg(&totalU), upArg(&totalD));
+    if (m_totalUp != totalU || m_totalDown != totalD) {
+        m_totalUp = totalU;
+        m_totalDown = totalD;
+        Q_EMIT totalTrafficChanged();
+    }
+}
+
+void KlashCore::startCore()
+{
+    if (m_coreRunning || m_coreStarting) {
+        return;
+    }
+
+    setCoreStarting(true);
+    setLastError({});
+
+    (void)QtConcurrent::run([this]() {
+        // initClashCore() must have been called first (done in main()).
+        ensureConfigExists(m_configPath);
+
+        // checkConfig = true lets the core pick free ports when the
+        // configured ones are busy; allowLan = false
+        char *resultString = run(true, false);
+        const QString result = QString::fromUtf8(resultString);
+        free(resultString);
+
+        bool ok = false;
+        QString controller;
+        QString secret;
+        const QJsonDocument doc = QJsonDocument::fromJson(result.toUtf8());
+        if (doc.isObject()) {
+            const QJsonObject obj = doc.object();
+            if (obj.contains(QStringLiteral("externalController"))) {
+                controller = obj.value(QStringLiteral("externalController")).toString();
+                secret = obj.value(QStringLiteral("secret")).toString();
+                ok = true;
+            }
+        }
+
+        QMetaObject::invokeMethod(
+            this,
+            [this, ok, controller, secret, result]() {
+                setCoreStarting(false);
+                if (!ok) {
+                    setLastError(result);
+                    Q_EMIT coreStartFailed(result);
+                    return;
+                }
+
+                m_externalController = controller;
+                m_secret = secret;
+                Q_EMIT externalControllerChanged();
+                qDebug() << "[Klash] Core started, controller:" << controller;
+
+                forceUpdateGeneralConfig();
+                readModeFromCore();
+                readPortsFromCore();
+
+                setCoreRunning(true);
+                m_trafficTimer.start(1000);
+                Q_EMIT coreStarted();
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void KlashCore::stopCore()
+{
+    if (!m_coreRunning) {
+        return;
+    }
+
+    setCoreStarting(true);
+
+    (void)QtConcurrent::run([this]() {
+        stopClashCore();
+
+        QMetaObject::invokeMethod(
+            this,
+            [this]() {
+                setCoreStarting(false);
+                setCoreRunning(false);
+                m_trafficTimer.stop();
+
+                m_realtimeUp = 0;
+                m_realtimeDown = 0;
+                Q_EMIT realtimeTrafficChanged();
+
+                Q_EMIT coreStopped();
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+bool KlashCore::setMode(int mode)
+{
+    int32_t coreMode = static_cast<int32_t>(mode);
+    const bool changed = setConfigTunnelMode(&coreMode);
+    if (m_mode != static_cast<int>(coreMode)) {
+        m_mode = static_cast<int>(coreMode);
+        Q_EMIT modeChanged();
+    }
+    return changed;
+}
+
+QString KlashCore::getConfigsJson() const
+{
+    char *json = clashGetConfigs();
+    const QString configs = QString::fromUtf8(json);
+    free(json);
+    return configs;
+}

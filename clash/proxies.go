@@ -5,6 +5,7 @@ import "C"
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/metacubex/mihomo/adapter/outboundgroup"
@@ -13,8 +14,10 @@ import (
 )
 
 var (
-	// Cached general config, update on modified
+	// Cached proxy name list, guarded by proxiesMutex since the exports
+	// can be called from Qt worker threads concurrently.
 	cachedProxiesName []string = nil
+	proxiesMutex      sync.Mutex
 )
 
 // getProxy looks a proxy up by name and refreshes the cached name list when
@@ -31,26 +34,38 @@ func getProxy(key string) (ClashConstant.Proxy, bool) {
 
 //export forceUpdateProxies
 func forceUpdateProxies() {
-	proxies := tunnel.Proxies()
-	updateProxies(proxies)
+	updateProxies(tunnel.Proxies())
 }
 
 func updateProxies(proxies map[string]ClashConstant.Proxy) {
-	cachedProxiesName = make([]string, 0, len(proxies))
+	names := make([]string, 0, len(proxies))
 	for k, _ := range proxies {
-		cachedProxiesName = append(cachedProxiesName, k)
+		names = append(names, k)
 	}
+
+	proxiesMutex.Lock()
+	cachedProxiesName = names
+	proxiesMutex.Unlock()
 }
 
 func lazyLoadProxies() {
+	proxiesMutex.Lock()
+	defer proxiesMutex.Unlock()
 	if cachedProxiesName == nil {
-		forceUpdateProxies()
+		proxies := tunnel.Proxies()
+		names := make([]string, 0, len(proxies))
+		for k, _ := range proxies {
+			names = append(names, k)
+		}
+		cachedProxiesName = names
 	}
 }
 
 //export getProxiesCount
 func getProxiesCount() C.uint64_t {
 	lazyLoadProxies()
+	proxiesMutex.Lock()
+	defer proxiesMutex.Unlock()
 	if cachedProxiesName != nil {
 		return C.uint64_t(len(cachedProxiesName))
 	}
@@ -60,6 +75,8 @@ func getProxiesCount() C.uint64_t {
 //export getProxyKeyAt
 func getProxyKeyAt(cIndex *C.uint64_t) *C.char {
 	lazyLoadProxies()
+	proxiesMutex.Lock()
+	defer proxiesMutex.Unlock()
 	if cachedProxiesName != nil {
 		index := int(*cIndex)
 		if index < len(cachedProxiesName) {

@@ -12,7 +12,7 @@ Maui.ApplicationWindow
     id: root
     title: "Klash"
 
-    SideBarView
+    Maui.SideBarView
     {
         id: _sideBarView
         anchors.fill: parent
@@ -29,7 +29,7 @@ Maui.ApplicationWindow
         {
             id: _stackView
             anchors.fill: parent
-            initialItem: MainView
+            initialItem: HomePage
             {
                 id: mainView
                 anchors.fill: parent

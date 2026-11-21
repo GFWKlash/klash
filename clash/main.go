@@ -66,6 +66,11 @@ func initClashCore() {
 	constant.SetConfig(configFile)
 }
 
+//export getClashConfigPath
+func getClashConfigPath() *C.char {
+	return C.CString(constant.Path.Config())
+}
+
 func readConfig(path string) ([]byte, error) {
 	if _, err := os.Stat(path); os.IsNotExist(err) {
 		return nil, err
@@ -187,6 +192,13 @@ func run(checkConfig, allowLan bool) *C.char {
 //export setUIPath
 func setUIPath(path *C.char) {
 	route.SetUIPath(C.GoString(path))
+}
+
+//export stopClashCore
+// Stops the core listeners; restart with run(). Note this does not stop the
+// REST controller nor unload proxies.
+func stopClashCore() {
+	executor.Shutdown()
 }
 
 //export clashUpdateConfig

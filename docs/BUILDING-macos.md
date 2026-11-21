@@ -23,7 +23,9 @@ tools/setup_macos_deps.sh           # 安装到 ~/Builds/installs/kde6
 - 构建 mauiman v4.0.2（含 macOS QtDBus 链接补丁，上游 bug）
 - 构建 mauikit v4.0.2（含 Luv 图标主题修复：其 CMake 自动 clone 的
   Nitrux/luv-icon-theme master 已删除 icons.qrc 引用的图标，脚本改用
-  continuous-master 分支并过滤 qrc 中从未存在过的 44 个条目）
+  continuous-master 分支并过滤 qrc 中从未存在过的 44 个条目；另含两个
+  macOS 上游 bug 修复——WindowControls 平台 QML 缺失、BaseWindow 引用
+  Linux 专属的 WindowShadow 类型导致整个模块无法编译）
 - 已装过的框架自动跳过（幂等，可安全重跑）
 
 ## 2. 构建内嵌内核（mihomo c-archive）
