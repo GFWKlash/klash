@@ -30,6 +30,8 @@
 #include <iostream>
 
 #include <KlashCore.h>
+#include <ProxiesModel.h>
+#include <ProxyGroupModel.h>
 #include <KlashRedirectLog.h>
 
 #define KLASH_URI "org.maui.klash"
@@ -101,6 +103,8 @@ int main(int argc, char *argv[])
     engine.addImportPath(QStringLiteral(KLASH_QML_IMPORT_DIR));
 #endif
     qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "KlashCore", KlashCore::instance());
+    qmlRegisterType<ProxiesModel>(KLASH_URI, 1, 0, "ProxiesModel");
+    qmlRegisterType<ProxyGroupModel>(KLASH_URI, 1, 0, "ProxyGroupModel");
 
     // Daemonize the backend and notifier
 #if defined(Q_OS_ANDROID) || defined(Q_OS_IOS)

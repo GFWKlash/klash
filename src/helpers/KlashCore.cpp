@@ -224,6 +224,7 @@ void KlashCore::startCore()
         char *resultString = run(true, false);
         const QString result = QString::fromUtf8(resultString);
         free(resultString);
+        qDebug() << "[Klash] worker: run() result:" << result.left(60);
 
         bool ok = false;
         QString controller;
@@ -310,4 +311,56 @@ QString KlashCore::getConfigsJson() const
     const QString configs = QString::fromUtf8(json);
     free(json);
     return configs;
+}
+
+bool KlashCore::selectProxy(const QString &group, const QString &name)
+{
+    QByteArray groupName = group.toUtf8();
+    QByteArray nodeName = name.toUtf8();
+    char *result = ::selectProxy(groupName.data(), nodeName.data());
+    const QString resultText = QString::fromUtf8(result);
+    free(result);
+
+    if (resultText != QStringLiteral("success")) {
+        setLastError(resultText);
+        return false;
+    }
+
+    Q_EMIT proxiesChanged();
+    return true;
+}
+
+void KlashCore::testProxy(const QString &name)
+{
+    (void)QtConcurrent::run([this, name]() {
+        QByteArray nodeName = name.toUtf8();
+        char url[] = "";
+        urlTestDelay(nodeName.data(), url, 5000);
+
+        QMetaObject::invokeMethod(
+            this,
+            [this, name]() { Q_EMIT proxyTested(name); },
+            Qt::QueuedConnection);
+    });
+}
+
+void KlashCore::testGroup(const QString &group)
+{
+    (void)QtConcurrent::run([this, group]() {
+        QByteArray groupName = group.toUtf8();
+        char url[] = "";
+        char *result = ::urlTestGroup(groupName.data(), url, 5000);
+        const QString resultText = QString::fromUtf8(result);
+        free(result);
+
+        QMetaObject::invokeMethod(
+            this,
+            [this, group, resultText]() {
+                if (!resultText.startsWith(QStringLiteral("{"))) {
+                    setLastError(resultText);
+                }
+                Q_EMIT groupTested(group);
+            },
+            Qt::QueuedConnection);
+    });
 }

@@ -197,6 +197,12 @@ int main(void)
     snprintf(countbuf, sizeof(countbuf), "%d ms", delay);
     check(delay > 0, "urlTestDelay(DIRECT)", countbuf);
 
+    /* --- group delay test --- */
+    char *groupJson = urlTestGroup((char *)"GLaDOS", (char *)"", 5000);
+    check(groupJson && groupJson[0] == '{' && strstr(groupJson, "DIRECT") != NULL,
+          "urlTestGroup(GLaDOS) returns JSON", groupJson);
+    free(groupJson);
+
     /* --- traffic through the mixed port --- */
     char curlcmd[512];
     snprintf(curlcmd, sizeof(curlcmd),

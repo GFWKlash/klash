@@ -18,6 +18,59 @@ Maui.Page
     // Show headbar when the sidebar is collapsed
     headBar.visible: !root.isWide
 
+    headBar.leftContent: Maui.ToolButtonMenu
+    {
+        icon.name: "application-menu"
+
+        MenuItem
+        {
+            text: i18n("Home")
+            icon.name: "home"
+            onTriggered: root.openPage(0)
+        }
+
+        MenuItem
+        {
+            text: i18n("Proxies")
+            icon.name: "network-server"
+            onTriggered: root.openPage(1)
+        }
+
+        MenuItem
+        {
+            text: i18n("Data")
+            icon.name: "dashboard-show"
+            onTriggered: root.openPage(2)
+        }
+
+        MenuItem
+        {
+            text: i18n("Settings")
+            icon.name: "settings-configure"
+            onTriggered: root.openPage(3)
+        }
+    }
+
+    headBar.middleContent: RowLayout
+    {
+        spacing: 2
+        Layout.maximumWidth: 500
+        Layout.minimumWidth: 0
+
+        Image
+        {
+            sourceSize.height: Maui.Style.iconSizes.big
+            sourceSize.width: Maui.Style.iconSizes.big
+            source: "qrc:/assets/logo.png"
+        }
+
+        Label
+        {
+            font.bold: true
+            text: i18n("Klash")
+        }
+    }
+
     function formatBytes(bytes)
     {
         if (bytes < 1024)

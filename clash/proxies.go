@@ -5,6 +5,7 @@ import "C"
 
 import (
 	"context"
+	"encoding/json"
 	"sync"
 	"time"
 
@@ -229,6 +230,48 @@ func urlTestDelay(k *C.char, url *C.char, timeoutMs C.int32_t) C.int32_t {
 	}
 
 	return C.int32_t(-1)
+}
+
+//export urlTestGroup
+// Parallel delay test of every node inside a proxy group (mihomo's own
+// group URLTest). Returns a JSON map {node: delayMs} with 0 on failure,
+// or an error string. Pass an empty url to use the default test URL.
+func urlTestGroup(group, url *C.char, timeoutMs C.int32_t) *C.char {
+	groupKey := C.GoString(group)
+	testURL := C.GoString(url)
+	if testURL == "" {
+		testURL = ClashConstant.DefaultTestURL
+	}
+
+	timeout := time.Duration(int(timeoutMs)) * time.Millisecond
+	if timeout <= 0 {
+		timeout = 5 * time.Second
+	}
+
+	proxy, found := getProxy(groupKey)
+	if !found {
+		return C.CString("proxy group not found: " + groupKey)
+	}
+
+	g, ok := proxy.Adapter().(outboundgroup.ProxyGroup)
+	if !ok {
+		return C.CString("proxy is not a group: " + groupKey)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+
+	delays, err := g.URLTest(ctx, testURL, nil)
+	if err != nil {
+		return C.CString(err.Error())
+	}
+
+	data, err := json.Marshal(delays)
+	if err != nil {
+		return C.CString(err.Error())
+	}
+
+	return C.CString(string(data))
 }
 
 //export getProxyLastDelay

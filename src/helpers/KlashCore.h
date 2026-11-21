@@ -49,6 +49,13 @@ public:
     Q_INVOKABLE bool setMode(int mode);
     Q_INVOKABLE QString getConfigsJson() const;
 
+    // Select the active node of a proxy group
+    Q_INVOKABLE bool selectProxy(const QString &group, const QString &name);
+    // Async delay test of a single proxy
+    Q_INVOKABLE void testProxy(const QString &name);
+    // Async parallel delay test of a whole proxy group
+    Q_INVOKABLE void testGroup(const QString &group);
+
 signals:
     void coreRunningChanged();
     void coreStartingChanged();
@@ -61,6 +68,9 @@ signals:
     void coreStarted();
     void coreStopped();
     void coreStartFailed(const QString &reason);
+    void proxiesChanged();
+    void proxyTested(const QString &name);
+    void groupTested(const QString &group);
 
 private:
     explicit KlashCore(QObject *parent = nullptr);

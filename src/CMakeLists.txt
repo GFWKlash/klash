@@ -6,6 +6,8 @@
 set(klash_SRCS
     main.cpp
     helpers/KlashCore.cpp
+    models/ProxiesModel.cpp
+    models/ProxyGroupModel.cpp
     log/KlashRedirectLog.cpp
 )
 
@@ -38,7 +40,8 @@ endif()
 target_include_directories(${PROJECT_NAME} PUBLIC
     ${CMAKE_SOURCE_DIR}/clash/
     log
-    helpers)
+    helpers
+    models)
 
 target_compile_definitions(${PROJECT_NAME}
     PRIVATE $<$<OR:$<CONFIG:Debug>,$<CONFIG:RelWithDebInfo>>:QT_QML_DEBUG>)

@@ -80,6 +80,10 @@ ecm_setup_version(${KLASH_VERSION}
 
 add_subdirectory(src)
 
+if(NOT ANDROID)
+    add_subdirectory(tests/snapshot EXCLUDE_FROM_ALL)
+endif()
+
 
 if(UNIX AND NOT APPLE AND NOT ANDROID)
     if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/org.kde.klash.desktop)

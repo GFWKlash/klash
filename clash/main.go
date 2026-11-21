@@ -151,6 +151,13 @@ func parseDefaultConfigThenStart(checkPort, allowLan bool) (*config.Config, erro
 		IsDebug: cfg.General.LogLevel == log.DEBUG,
 	})
 	executor.ApplyConfig(cfg, true)
+
+	// The lazy C-ABI caches may have been populated before the core started
+	// (or by a previous config); refresh them so the GUI reads fresh data.
+	forceUpdateGeneralConfig()
+	forceUpdateProxies()
+	forceUpdateRules()
+
 	return cfg, nil
 }
 
@@ -210,6 +217,11 @@ func clashUpdateConfig(path *C.char) *C.char {
 	// Note: with force=false the REST controller address is not recreated;
 	// profile switching should keep the same external-controller.
 	executor.ApplyConfig(cfg, false)
+
+	forceUpdateGeneralConfig()
+	forceUpdateProxies()
+	forceUpdateRules()
+
 	return C.CString("success")
 }
 

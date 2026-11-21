@@ -15,12 +15,18 @@ Item
 {
     id: control
 
+    signal itemSelected(int index)
+
     ListModel {
         id: desktopSidebarModel
 
         ListElement {
             label: "Home"
             icon: "home"
+        }
+        ListElement {
+            label: "Proxies"
+            icon: "network-server"
         }
         ListElement {
             label: "Data"
@@ -75,8 +81,7 @@ Item
                         labelsVisible: true
                         onClicked:
                         {
-                            console.log("Item clicked")
-                            // TODO(M3): navigate to the selected page
+                            control.itemSelected(index)
                         }
                     }
                 }
