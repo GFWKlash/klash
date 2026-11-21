@@ -1,9 +1,9 @@
-import QtQuick 2.15
-import QtQuick.Controls 2.15
-import QtQuick.Layouts 1.3
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
 
-import org.kde.kirigami 2.14 as Kirigami
-import org.mauikit.controls 1.3 as Maui
+import org.kde.kirigami as Kirigami
+import org.mauikit.controls as Maui
 
 import "views"
 
@@ -12,83 +12,89 @@ Maui.ApplicationWindow
     id: root
     title: "Klash"
 
-    // Disable header bar
-    headBar.visible: false
-
-    sideBar: DesktopSidebar
+    SideBarView
     {
-        id: desktopSidebar
-    }
-
-    StackView
-    {
-        id: _stackView
+        id: _sideBarView
         anchors.fill: parent
-        initialItem: MainView
+
+        sideBar.preferredWidth: Kirigami.Units.gridUnit
+            * (Maui.Handy.isWindows ? 15 : 13)
+
+        sideBarContent: DesktopSidebar
         {
-            id: mainView
+            id: desktopSidebar
+        }
+
+        StackView
+        {
+            id: _stackView
             anchors.fill: parent
-            showCSDControls: true
-
-            headBar.leftContent: Maui.ToolButtonMenu
+            initialItem: MainView
             {
-                icon.name: "application-menu"
+                id: mainView
+                anchors.fill: parent
+                Maui.Controls.showCSD: true
 
-                MenuItem
+                headBar.leftContent: Maui.ToolButtonMenu
                 {
-                    text: i18n("Home")
-                    icon.name: "home"
-                    onTriggered:
+                    icon.name: "application-menu"
+
+                    MenuItem
                     {
-                        _stackViewTitle.text = i18n("Home")
-                    }
-                }
-
-                MenuItem
-                {
-                    text: i18n("Data")
-                    icon.name: "dashboard-show"
-                    onTriggered:
-                    {
-                        _stackViewTitle.text = i18n("Data")
-                    }
-                }
-
-                MenuItem
-                {
-                    text: i18n("Settings")
-                    icon.name: "settings-configure"
-                    onTriggered:
-                    {
-                        _stackViewTitle.text = i18n("Settings")
-                    }
-                }
-            }
-
-            headBar.rightContent: [
-                // TODO: Run clash core button
-                // TODO: Add profile button
-                // TODO: Import profile button
-            ]
-
-            headBar.middleContent: RowLayout
-            {
-                spacing: 2
-                Layout.fillWidth: true
-                Layout.maximumWidth: 500
-                Layout.minimumWidth: 0
-
-                RowLayout
-                {
-                    Image {
-                        sourceSize.height: Maui.Style.iconSizes.big
-                        sourceSize.width: Maui.Style.iconSizes.big
-                        source: "qrc:/assets/logo.png"
-                    }
-
-                    Text {
-                        id: _stackViewTitle
                         text: i18n("Home")
+                        icon.name: "home"
+                        onTriggered:
+                        {
+                            _stackViewTitle.text = i18n("Home")
+                        }
+                    }
+
+                    MenuItem
+                    {
+                        text: i18n("Data")
+                        icon.name: "dashboard-show"
+                        onTriggered:
+                        {
+                            _stackViewTitle.text = i18n("Data")
+                        }
+                    }
+
+                    MenuItem
+                    {
+                        text: i18n("Settings")
+                        icon.name: "settings-configure"
+                        onTriggered:
+                        {
+                            _stackViewTitle.text = i18n("Settings")
+                        }
+                    }
+                }
+
+                headBar.rightContent: [
+                    // TODO(M3): Run clash core button
+                    // TODO(M5): Add profile button
+                    // TODO(M5): Import profile button
+                ]
+
+                headBar.middleContent: RowLayout
+                {
+                    spacing: 2
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: 500
+                    Layout.minimumWidth: 0
+
+                    RowLayout
+                    {
+                        Image {
+                            sourceSize.height: Maui.Style.iconSizes.big
+                            sourceSize.width: Maui.Style.iconSizes.big
+                            source: "qrc:/assets/logo.png"
+                        }
+
+                        Text {
+                            id: _stackViewTitle
+                            text: i18n("Home")
+                        }
                     }
                 }
             }

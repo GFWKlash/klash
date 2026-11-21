@@ -8,16 +8,17 @@
 
 #ifdef Q_OS_ANDROID
 #include <QGuiApplication>
-#include <MauiKit/Core/mauiandroid.h>
+#include <mauiandroid.h>
 #else
 #include <QApplication>
 #include <QSystemTrayIcon>
 #include <QMenu>
 #endif
 
-#include <MauiKit/Core/mauiapp.h>
+#include <mauiapp.h>
 
-#include <KI18n/KLocalizedString>
+#include <KLocalizedString>
+#include <KLocalizedContext>
 
 #include "../klash_version.h"
 
@@ -31,13 +32,9 @@
 
 int main(int argc, char *argv[])
 {
-    QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
-    QCoreApplication::setAttribute(Qt::AA_UseHighDpiPixmaps, true);
-
 #ifdef Q_OS_ANDROID
     QGuiApplication app(argc, argv);
-    if (!MAUIAndroid::checkRunTimePermissions({"android.permission.WRITE_EXTERNAL_STORAGE"}))
-        return -1;
+    // TODO(M8): runtime permissions handling with the Qt6 Android APIs
 #else
     QApplication app(argc, argv);
 #endif
@@ -84,6 +81,10 @@ int main(int argc, char *argv[])
     // std::cout << "[Clash] Returned " << run(0, 1) << std::endl;
 
     QQmlApplicationEngine engine;
+    engine.rootContext()->setContextObject(new KLocalizedContext(&engine));
+#ifdef KLASH_QML_IMPORT_DIR
+    engine.addImportPath(QStringLiteral(KLASH_QML_IMPORT_DIR));
+#endif
 
     // Daemonize the backend and notifier
 #if defined(Q_OS_ANDROID) || defined(Q_OS_IOS)

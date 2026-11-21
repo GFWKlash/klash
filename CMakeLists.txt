@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.20)
 
 set(KLASH_VERSION 0.0.1)
 project(klash LANGUAGES CXX VERSION ${KLASH_VERSION})
@@ -13,39 +13,28 @@ set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
-set(REQUIRED_QT_VERSION 5.15.0)
-set(REQUIRED_KF5_VERSION 5.60)
+set(REQUIRED_QT_VERSION 6.5)
+set(REQUIRED_KF6_VERSION 6.0)
 
 if(ANDROID)
     set(ANDROID_PACKAGE_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/android_files)
-    set(ANDROID_ABIS "armeabi-v7a")
-    configure_file(${CMAKE_CURRENT_SOURCE_DIR}/android_files/version.gradle.in ${CMAKE_BINARY_DIR}/version.gradle)
+    set(ANDROID_ABIS "arm64-v8a")
+    if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/android_files/version.gradle.in)
+        configure_file(${CMAKE_CURRENT_SOURCE_DIR}/android_files/version.gradle.in ${CMAKE_BINARY_DIR}/version.gradle)
+    endif()
+
+    find_package(Qt6 ${REQUIRED_QT_VERSION} REQUIRED NO_MODULE COMPONENTS QuickControls2 Core)
+else()
+    find_package(Qt6 ${REQUIRED_QT_VERSION} REQUIRED NO_MODULE COMPONENTS Widgets)
 endif()
 
-option(QUICK_COMPILER "Use QtQuick compiler to improve performance" TRUE)
+find_package(Qt6 ${REQUIRED_QT_VERSION} REQUIRED NO_MODULE COMPONENTS Qml Quick)
+find_package(ECM ${REQUIRED_KF6_VERSION} REQUIRED NO_MODULE)
+set(CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
 
-find_package(ECM ${REQUIRED_KF5_VERSION} REQUIRED NO_MODULE)
-set(CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake" ${ECM_MODULE_PATH})
+find_package(KF6 ${REQUIRED_KF6_VERSION} REQUIRED COMPONENTS I18n CoreAddons)
 
-if(ANDROID)
-    find_package(Qt5 ${REQUIRED_QT_VERSION} REQUIRED NO_MODULE COMPONENTS AndroidExtras QuickControls2)
-elseif(UNIX)
-    find_package(Qt5 ${REQUIRED_QT_VERSION} REQUIRED NO_MODULE COMPONENTS Widgets)
-endif()
-
-find_package(Qt5 ${REQUIRED_QT_VERSION} REQUIRED NO_MODULE COMPONENTS Qml Quick)
-find_package(KF5 ${REQUIRED_KF5_VERSION} REQUIRED COMPONENTS I18n CoreAddons)
-
-find_package(MauiKit REQUIRED COMPONENTS FileBrowsing)
-find_package(MauiKit REQUIRED)
-
-if(QUICK_COMPILER)
-    find_package(Qt5QuickCompiler)
-    set_package_properties(Qt5QuickCompiler PROPERTIES
-        DESCRIPTION "Compile QML at build time"
-        TYPE OPTIONAL
-        )
-endif()
+find_package(MauiKit4 REQUIRED)
 
 if(UNIX AND NOT APPLE AND NOT ANDROID)
     include(KDEInstallDirs)
@@ -93,8 +82,12 @@ add_subdirectory(src)
 
 
 if(UNIX AND NOT APPLE AND NOT ANDROID)
-    install(FILES org.kde.klash.desktop DESTINATION ${XDG_APPS_INSTALL_DIR})
-    install(FILES org.kde.klash.metainfo.xml DESTINATION ${KDE_INSTALL_METAINFODIR})
+    if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/org.kde.klash.desktop)
+        install(FILES org.kde.klash.desktop DESTINATION ${XDG_APPS_INSTALL_DIR})
+    endif()
+    if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/org.kde.klash.metainfo.xml)
+        install(FILES org.kde.klash.metainfo.xml DESTINATION ${KDE_INSTALL_METAINFODIR})
+    endif()
 endif()
 
 feature_summary(WHAT ALL   FATAL_ON_MISSING_REQUIRED_PACKAGES)

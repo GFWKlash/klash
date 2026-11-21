@@ -4,23 +4,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 
-import QtQuick 2.14
-import QtQml 2.14
+import QtQuick
+import QtQml
 
-import QtQuick.Controls 2.14
+import QtQuick.Controls
 
-import org.mauikit.controls 1.3 as Maui
+import org.mauikit.controls as Maui
 
-import org.kde.kirigami 2.6 as Kirigami
-
-Maui.AbstractSideBar
+Item
 {
     id: control
-
-    collapsible: true
-    collapsed : !root.isWide
-    preferredWidth: Kirigami.Units.gridUnit
-        * (Maui.Handy.isWindows ?  15 : 13)
 
     ListModel {
         id: desktopSidebarModel
@@ -73,7 +66,6 @@ Maui.AbstractSideBar
                     Maui.GridBrowserDelegate
                     {
                         radius: 15
-                        isCurrentItem: parent.GridView.isCurrentItem
                         anchors.fill: parent
                         anchors.margins: Maui.Style.space.tiny
                         iconSource: model.icon +  (Qt.platform.os == "android" || Qt.platform.os == "osx" ? ("-sidebar") : "")
@@ -81,10 +73,10 @@ Maui.AbstractSideBar
                         // template.isMask: true
                         label1.text: model.label
                         labelsVisible: true
-                        tooltipText: model.label
                         onClicked:
                         {
                             console.log("Item clicked")
+                            // TODO(M3): navigate to the selected page
                         }
                     }
                 }
