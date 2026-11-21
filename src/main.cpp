@@ -172,10 +172,12 @@ int main(int argc, char *argv[])
     const QUrl url("qrc:/main.qml");
     engine.load(url);
 
-    // Bring up the embedded core right away, loading the active profile
-    // when one exists
+    // Bring up the embedded core right away (unless disabled in settings),
+    // loading the active profile when one exists
     KlashCore::instance()->setConfigOverride(ProfileController::instance()->activeProfilePath());
-    KlashCore::instance()->startCore();
+    if (KlashCore::instance()->startCoreAtLaunch()) {
+        KlashCore::instance()->startCore();
+    }
 
     return app.exec();
 }

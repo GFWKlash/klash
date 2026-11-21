@@ -145,22 +145,13 @@ Maui.ApplicationWindow
         }
     }
 
-    // TODO(M4): settings page
     Component
     {
         id: _settingsPageComp
 
-        Maui.Page
+        SettingsPage
         {
             Maui.Controls.showCSD: true
-            headBar.visible: !root.isWide
-
-            Label
-            {
-                anchors.centerIn: parent
-                opacity: 0.6
-                text: i18n("Settings will arrive in a later milestone")
-            }
         }
     }
 

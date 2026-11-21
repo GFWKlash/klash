@@ -7,6 +7,7 @@
 #pragma once
 
 #include <QObject>
+#include <QSettings>
 #include <QTimer>
 
 class KlashCore : public QObject
@@ -19,6 +20,16 @@ class KlashCore : public QObject
     Q_PROPERTY(QString configPath READ configPath CONSTANT)
     Q_PROPERTY(int mode READ mode WRITE setMode NOTIFY modeChanged)
     Q_PROPERTY(int mixedPort READ mixedPort NOTIFY portsChanged)
+    Q_PROPERTY(int httpPort READ httpPort WRITE setHttpPort NOTIFY portsChanged)
+    Q_PROPERTY(int socksPort READ socksPort WRITE setSocksPort NOTIFY portsChanged)
+    Q_PROPERTY(int redirPort READ redirPort WRITE setRedirPort NOTIFY portsChanged)
+    Q_PROPERTY(int tproxyPort READ tproxyPort WRITE setTproxyPort NOTIFY portsChanged)
+    Q_PROPERTY(bool ipv6 READ ipv6 WRITE setIpv6 NOTIFY coreSettingsChanged)
+    Q_PROPERTY(bool allowLan READ allowLan WRITE setAllowLan NOTIFY coreSettingsChanged)
+    Q_PROPERTY(QString boundAddress READ boundAddress WRITE setBoundAddress NOTIFY coreSettingsChanged)
+    // mihomo log levels: Debug=0, Info=1, Warning=2, Error=3, Silent=4
+    Q_PROPERTY(int logLevel READ logLevel WRITE setLogLevel NOTIFY coreSettingsChanged)
+    Q_PROPERTY(bool startCoreAtLaunch READ startCoreAtLaunch WRITE setStartCoreAtLaunch NOTIFY startCoreAtLaunchChanged)
     Q_PROPERTY(QString externalController READ externalController NOTIFY externalControllerChanged)
     Q_PROPERTY(qint64 realtimeUp READ realtimeUp NOTIFY realtimeTrafficChanged)
     Q_PROPERTY(qint64 realtimeDown READ realtimeDown NOTIFY realtimeTrafficChanged)
@@ -35,6 +46,16 @@ public:
     QString configPath() const;
     int mode() const;
     int mixedPort() const;
+    int httpPort() const;
+    int socksPort() const;
+    int redirPort() const;
+    int tproxyPort() const;
+    bool ipv6() const;
+    bool allowLan() const;
+    QString boundAddress() const;
+    int logLevel() const;
+    bool startCoreAtLaunch() const;
+    void setStartCoreAtLaunch(bool enabled);
     QString externalController() const;
     QString secret() const;
     qint64 realtimeUp() const;
@@ -59,11 +80,22 @@ public:
     // Async parallel delay test of a whole proxy group
     Q_INVOKABLE void testGroup(const QString &group);
 
+    void setHttpPort(int port);
+    void setSocksPort(int port);
+    void setRedirPort(int port);
+    void setTproxyPort(int port);
+    void setIpv6(bool enabled);
+    void setAllowLan(bool allowed);
+    void setBoundAddress(const QString &address);
+    void setLogLevel(int level);
+
 signals:
     void coreRunningChanged();
     void coreStartingChanged();
     void modeChanged();
     void portsChanged();
+    void coreSettingsChanged();
+    void startCoreAtLaunchChanged();
     void externalControllerChanged();
     void realtimeTrafficChanged();
     void totalTrafficChanged();
@@ -94,6 +126,7 @@ private:
     QString m_configOverride;
     int m_mode = -1;
     int m_mixedPort = 0;
+    bool m_startCoreAtLaunch = true;
     QString m_externalController;
     QString m_secret;
     qint64 m_realtimeUp = 0;

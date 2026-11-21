@@ -1,0 +1,264 @@
+/*
+ * Copyright 2021 GFWK <gofuwako@gmail.com>
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+import org.mauikit.controls as Maui
+import org.maui.klash 1.0 as Klash
+
+Maui.Page
+{
+    id: control
+
+    headBar.visible: !root.isWide
+
+    headBar.leftContent: Maui.ToolButtonMenu
+    {
+        icon.name: "application-menu"
+
+        MenuItem { text: i18n("Home"); icon.name: "home"; onTriggered: root.openPage(0) }
+        MenuItem { text: i18n("Proxies"); icon.name: "network-server"; onTriggered: root.openPage(1) }
+        MenuItem { text: i18n("Profiles"); icon.name: "document-import"; onTriggered: root.openPage(2) }
+        MenuItem { text: i18n("Data"); icon.name: "dashboard-show"; onTriggered: root.openPage(3) }
+        MenuItem { text: i18n("Settings"); icon.name: "settings-configure"; onTriggered: root.openPage(4) }
+    }
+
+    headBar.middleContent: RowLayout
+    {
+        Image
+        {
+            sourceSize.height: Maui.Style.iconSizes.medium
+            sourceSize.width: Maui.Style.iconSizes.medium
+            source: "qrc:/assets/logo.png"
+        }
+
+        Label
+        {
+            font.bold: true
+            text: i18n("Settings")
+        }
+    }
+
+    Flickable
+    {
+        anchors.fill: parent
+        contentWidth: width
+        contentHeight: _mainLayout.implicitHeight + Maui.Style.space.big * 2
+        clip: true
+
+        ScrollBar.vertical: ScrollBar {}
+
+        ColumnLayout
+        {
+            id: _mainLayout
+            width: Math.min(parent.width, Maui.Style.units.gridUnit * 45)
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: Maui.Style.space.big
+            spacing: Maui.Style.space.medium
+
+            // ---- Inbound ports ----
+            Card
+            {
+                title: i18n("Inbound ports")
+
+                SettingRow
+                {
+                    label: i18n("Mixed port")
+                    hint: i18n("HTTP + SOCKS combined")
+                    SpinBox
+                    {
+                        from: 1
+                        to: 65535
+                        editable: true
+                        value: Klash.KlashCore.mixedPort > 0 ? Klash.KlashCore.mixedPort : 7890
+                        onValueModified: Klash.KlashCore.mixedPort = value
+                    }
+                }
+
+                SettingRow
+                {
+                    label: i18n("HTTP port")
+                    SpinBox
+                    {
+                        from: 0
+                        to: 65535
+                        editable: true
+                        value: Klash.KlashCore.httpPort
+                        onValueModified: Klash.KlashCore.httpPort = value
+                    }
+                }
+
+                SettingRow
+                {
+                    label: i18n("SOCKS port")
+                    SpinBox
+                    {
+                        from: 0
+                        to: 65535
+                        editable: true
+                        value: Klash.KlashCore.socksPort
+                        onValueModified: Klash.KlashCore.socksPort = value
+                    }
+                }
+
+                SettingRow
+                {
+                    label: i18n("Redir port")
+                    hint: i18n("Linux transparent proxy (TCP)")
+                    SpinBox
+                    {
+                        from: 0
+                        to: 65535
+                        editable: true
+                        value: Klash.KlashCore.redirPort
+                        onValueModified: Klash.KlashCore.redirPort = value
+                    }
+                }
+
+                SettingRow
+                {
+                    label: i18n("TProxy port")
+                    hint: i18n("Linux transparent proxy (TCP + UDP)")
+                    SpinBox
+                    {
+                        from: 0
+                        to: 65535
+                        editable: true
+                        value: Klash.KlashCore.tproxyPort
+                        onValueModified: Klash.KlashCore.tproxyPort = value
+                    }
+                }
+            }
+
+            // ---- Core behaviour ----
+            Card
+            {
+                title: i18n("Core")
+
+                SettingRow
+                {
+                    label: i18n("IPv6")
+                    Switch
+                    {
+                        checked: Klash.KlashCore.ipv6
+                        onToggled: Klash.KlashCore.ipv6 = checked
+                    }
+                }
+
+                SettingRow
+                {
+                    label: i18n("Allow LAN")
+                    Switch
+                    {
+                        checked: Klash.KlashCore.allowLan
+                        onToggled: Klash.KlashCore.allowLan = checked
+                    }
+                }
+
+                SettingRow
+                {
+                    label: i18n("Bind address")
+                    TextField
+                    {
+                        Layout.preferredWidth: 160
+                        text: Klash.KlashCore.boundAddress
+                        onEditingFinished: Klash.KlashCore.boundAddress = text
+                    }
+                }
+
+                SettingRow
+                {
+                    label: i18n("Log level")
+                    ComboBox
+                    {
+                        model: ["Debug", "Info", "Warning", "Error", "Silent"]
+                        currentIndex: Math.max(0, Klash.KlashCore.logLevel)
+                        onActivated: Klash.KlashCore.logLevel = currentIndex
+                    }
+                }
+            }
+
+            // ---- GUI preferences ----
+            Card
+            {
+                title: i18n("Application")
+
+                SettingRow
+                {
+                    label: i18n("Start the core at launch")
+                    Switch
+                    {
+                        checked: Klash.KlashCore.startCoreAtLaunch
+                        onToggled:
+                        {
+                            Klash.KlashCore.startCoreAtLaunch = checked
+                            if (checked && !Klash.KlashCore.coreRunning)
+                                Klash.KlashCore.startCore()
+                        }
+                    }
+                }
+            }
+
+            Item { Layout.fillHeight: true }
+        }
+    }
+
+    // Simple card container with a title and stacked setting rows
+    component Card : Rectangle
+    {
+        id: _card
+
+        property string title: ""
+        default property alias content: _cardColumn.data
+
+        Layout.fillWidth: true
+        implicitHeight: _cardColumn.implicitHeight + Maui.Style.space.big * 2
+        radius: Maui.Style.radiusV
+        color: control.Maui.Theme.alternateBackgroundColor
+
+        ColumnLayout
+        {
+            id: _cardColumn
+            anchors.fill: parent
+            anchors.margins: Maui.Style.space.big
+            spacing: Maui.Style.space.medium
+
+            Label
+            {
+                font.bold: true
+                text: _card.title
+            }
+        }
+    }
+
+    // Label + trailing control row
+    component SettingRow : RowLayout
+    {
+        id: _settingRow
+
+        property string label: ""
+        property string hint: ""
+
+        spacing: Maui.Style.space.medium
+
+        ColumnLayout
+        {
+            Layout.fillWidth: true
+            spacing: 2
+
+            Label { text: _settingRow.label }
+            Label
+            {
+                visible: _settingRow.hint.length > 0
+                opacity: 0.6
+                font.pointSize: Maui.Style.defaultFontSize * 0.85
+                text: _settingRow.hint
+            }
+        }
+    }
+}

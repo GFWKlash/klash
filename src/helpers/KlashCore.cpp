@@ -56,6 +56,9 @@ quint64 *upArg(qint64 *v)
 KlashCore::KlashCore(QObject *parent)
     : QObject(parent)
 {
+    QSettings settings;
+    m_startCoreAtLaunch = settings.value(QStringLiteral("gui/startCoreAtLaunch"), true).toBool();
+
     char *version = getClashVersion();
     m_coreVersion = QString::fromUtf8(version);
     free(version);
@@ -101,6 +104,79 @@ int KlashCore::mode() const
 int KlashCore::mixedPort() const
 {
     return m_mixedPort;
+}
+
+int KlashCore::httpPort() const
+{
+    uint16_t port = 0;
+    getConfigHTTPPort(&port);
+    return static_cast<int>(port);
+}
+
+int KlashCore::socksPort() const
+{
+    uint16_t port = 0;
+    getConfigSocksPort(&port);
+    return static_cast<int>(port);
+}
+
+int KlashCore::redirPort() const
+{
+    uint16_t port = 0;
+    getConfigRedirPort(&port);
+    return static_cast<int>(port);
+}
+
+int KlashCore::tproxyPort() const
+{
+    uint16_t port = 0;
+    getConfigTProxyPort(&port);
+    return static_cast<int>(port);
+}
+
+bool KlashCore::ipv6() const
+{
+    int32_t enabled = 0;
+    getConfigEnableIPv6(&enabled);
+    return enabled != 0;
+}
+
+bool KlashCore::allowLan() const
+{
+    int32_t allowed = 0;
+    getConfigAllowLan(&allowed);
+    return allowed != 0;
+}
+
+QString KlashCore::boundAddress() const
+{
+    char *value = getConfigBoundAddress();
+    const QString address = QString::fromUtf8(value);
+    free(value);
+    return address;
+}
+
+int KlashCore::logLevel() const
+{
+    int32_t level = -1;
+    getConfigLogLevel(&level);
+    return static_cast<int>(level);
+}
+
+bool KlashCore::startCoreAtLaunch() const
+{
+    return m_startCoreAtLaunch;
+}
+
+void KlashCore::setStartCoreAtLaunch(bool enabled)
+{
+    if (m_startCoreAtLaunch == enabled) {
+        return;
+    }
+    m_startCoreAtLaunch = enabled;
+    QSettings settings;
+    settings.setValue(QStringLiteral("gui/startCoreAtLaunch"), enabled);
+    Q_EMIT startCoreAtLaunchChanged();
 }
 
 QString KlashCore::externalController() const
@@ -313,6 +389,62 @@ bool KlashCore::setMode(int mode)
         Q_EMIT modeChanged();
     }
     return changed;
+}
+
+void KlashCore::setHttpPort(int port)
+{
+    uint16_t value = static_cast<uint16_t>(port);
+    setConfigHTTPPort(&value);
+    Q_EMIT portsChanged();
+}
+
+void KlashCore::setSocksPort(int port)
+{
+    uint16_t value = static_cast<uint16_t>(port);
+    setConfigSocksPort(&value);
+    Q_EMIT portsChanged();
+}
+
+void KlashCore::setRedirPort(int port)
+{
+    uint16_t value = static_cast<uint16_t>(port);
+    setConfigRedirPort(&value);
+    Q_EMIT portsChanged();
+}
+
+void KlashCore::setTproxyPort(int port)
+{
+    uint16_t value = static_cast<uint16_t>(port);
+    setConfigTProxyPort(&value);
+    Q_EMIT portsChanged();
+}
+
+void KlashCore::setIpv6(bool enabled)
+{
+    int32_t value = enabled ? 1 : 0;
+    setConfigEnableIPv6(&value);
+    Q_EMIT coreSettingsChanged();
+}
+
+void KlashCore::setAllowLan(bool allowed)
+{
+    int32_t value = allowed ? 1 : 0;
+    setConfigAllowLan(&value);
+    Q_EMIT coreSettingsChanged();
+}
+
+void KlashCore::setBoundAddress(const QString &address)
+{
+    QByteArray bytes = address.toUtf8();
+    setConfigBoundAddress(bytes.data());
+    Q_EMIT coreSettingsChanged();
+}
+
+void KlashCore::setLogLevel(int level)
+{
+    int32_t value = static_cast<int32_t>(level);
+    setConfigLogLevel(&value);
+    Q_EMIT coreSettingsChanged();
 }
 
 QString KlashCore::getConfigsJson() const
