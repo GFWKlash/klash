@@ -120,7 +120,75 @@ Maui.ApplicationWindow
             id: _stackView
             anchors.fill: parent
             initialItem: _homePageComp
+
+            // Page transitions (docs/UX.md §6.5): opacity only, gated on
+            // the reduced-motion preference
+            replaceEnter: Transition
+            {
+                NumberAnimation
+                {
+                    property: "opacity"
+                    from: 0
+                    to: 1
+                    duration: Klash.KlashTheme.reducedMotion ? 0 : 200
+                }
+            }
+
+            replaceExit: Transition
+            {
+                NumberAnimation
+                {
+                    property: "opacity"
+                    from: 1
+                    to: 0
+                    duration: Klash.KlashTheme.reducedMotion ? 0 : 100
+                }
+            }
         }
+    }
+
+    // Keyboard shortcuts (docs/UX.md §3.6): pages opt in via refresh(),
+    // focusSearch() and escape()
+    Shortcut
+    {
+        sequence: "Ctrl+1"
+        onActivated: root.openPage(0)
+    }
+
+    Shortcut
+    {
+        sequence: "Ctrl+2"
+        onActivated: root.openPage(1)
+    }
+
+    Shortcut
+    {
+        sequence: "Ctrl+3"
+        onActivated: root.openPage(2)
+    }
+
+    Shortcut
+    {
+        sequence: "Ctrl+4"
+        onActivated: root.openPage(3)
+    }
+
+    Shortcut
+    {
+        sequence: "Ctrl+5"
+        onActivated: root.openPage(4)
+    }
+
+    Shortcut
+    {
+        sequence: "Ctrl+R"
+        onActivated: if (_stackView.currentItem.refresh) _stackView.currentItem.refresh()
+    }
+
+    Shortcut
+    {
+        sequence: "Ctrl+F"
+        onActivated: if (_stackView.currentItem.focusSearch) _stackView.currentItem.focusSearch()
     }
 
     Connections
@@ -131,18 +199,6 @@ Maui.ApplicationWindow
         {
             root.openPage(index)
         }
-    }
-
-    // Persistent status chip for wide windows (docs/UX.md §2.5): core
-    // state, mode and the system proxy stay visible on every page; on
-    // narrow windows the pages host the chip in their head bars instead
-    StatusChip
-    {
-        visible: root.isWide
-        anchors.top: parent.top
-        anchors.right: parent.right
-        anchors.margins: 8
-        z: 1000
     }
 
     // Global feedback layer (docs/UX.md §3.2): bridge the backend error

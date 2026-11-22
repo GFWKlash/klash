@@ -20,10 +20,21 @@ Maui.Page
     property int initialTab: -1
     onInitialTabChanged: if (initialTab >= 0) _tabBar.currentIndex = initialTab
 
-    headBar.visible: !root.isWide
+    // Keyboard hooks (docs/UX.md §3.6), driven by the main window shortcuts
+    function refresh()
+    {
+        _rulesModel.refresh()
+    }
+
+    function focusSearch()
+    {
+        (_tabBar.currentIndex === 0 ? _connSearch : _rulesSearch).forceActiveFocus()
+    }
+
 
     headBar.leftContent: NavMenuButton
     {
+        visible: !root.isWide
         onNavigate: (index) => root.openPage(index)
     }
 

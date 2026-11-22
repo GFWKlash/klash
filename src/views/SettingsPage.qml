@@ -15,10 +15,10 @@ Maui.Page
 {
     id: control
 
-    headBar.visible: !root.isWide
 
     headBar.leftContent: NavMenuButton
     {
+        visible: !root.isWide
         onNavigate: (index) => root.openPage(index)
     }
 

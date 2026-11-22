@@ -16,11 +16,9 @@ Maui.Page
 {
     id: control
 
-    // Show headbar when the sidebar is collapsed
-    headBar.visible: !root.isWide
-
     headBar.leftContent: NavMenuButton
     {
+        visible: !root.isWide
         onNavigate: (index) => root.openPage(index)
     }
 

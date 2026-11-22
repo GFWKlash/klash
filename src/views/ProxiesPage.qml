@@ -21,11 +21,25 @@ Maui.Page
     // layout keeps both panes visible instead
     property string currentGroup: ""
 
-    headBar.visible: !root.isWide
+    // Keyboard hooks (docs/UX.md §3.6), driven by the main window shortcuts
+    function refresh()
+    {
+        _groupsModel.refresh()
+        _membersModel.refresh()
+    }
+
+    function focusSearch()
+    {
+        if (control.currentGroup.length > 0)
+            _searchField.forceActiveFocus()
+    }
+
+    Keys.onEscapePressed: if (control.currentGroup.length > 0) control.currentGroup = ""
+
 
     headBar.leftContent: ToolButton
     {
-        visible: control.currentGroup.length > 0
+        visible: !root.isWide && control.currentGroup.length > 0
         icon.name: "go-previous"
         onClicked: control.currentGroup = ""
     }
