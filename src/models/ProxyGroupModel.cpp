@@ -119,3 +119,8 @@ void ProxyGroupModel::refresh()
     endResetModel();
     Q_EMIT countChanged();
 }
+
+QStringList ProxyGroupModel::memberNames() const
+{
+    return m_members;
+}

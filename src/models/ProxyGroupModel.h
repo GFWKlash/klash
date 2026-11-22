@@ -44,6 +44,9 @@ public:
     int count() const;
 
     Q_INVOKABLE void refresh();
+    // Cached member names of the current group, e.g. for streaming a
+    // per-node delay test from QML
+    Q_INVOKABLE QStringList memberNames() const;
 
 signals:
     void groupChanged();

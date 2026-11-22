@@ -61,7 +61,7 @@ Pane
                 font.pointSize: 8.25
                 color: model.level === 3 ? Klash.KlashTheme.errorColor
                      : (model.level === 2 ? Klash.KlashTheme.warningColor
-                     : (model.level === 0 ? Klash.KlashTheme.unknownColor : undefined))
+                     : (model.level === 0 ? Klash.KlashTheme.unknownColor : palette.windowText))
                 text: model.time + "  " + model.message
             }
 
