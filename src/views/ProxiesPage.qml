@@ -43,18 +43,6 @@ Maui.Page
         onClicked: Klash.KlashCore.testGroup(control.currentGroup)
     }
 
-    function delayColor(delay)
-    {
-        // 0xFFFF (65535) is the core's "unknown" sentinel
-        if (delay <= 0 || delay >= 0xFFFF)
-            return "#9e9e9e" // unknown
-        if (delay < 200)
-            return "#4caf50"
-        if (delay < 500)
-            return "#ff9800"
-        return "#f44336"
-    }
-
     Klash.ProxiesModel
     {
         id: _groupsModel
@@ -157,7 +145,7 @@ Maui.Page
             label2.text: model.typeString
             label3.text: (model.delay > 0 && model.delay < 0xFFFF) ? model.delay + " ms"
                         : (model.delay === 0 ? i18n("timeout") : "—")
-            label3.color: control.delayColor(model.delay)
+            label3.color: Klash.KlashTheme.delayColor(model.delay)
             label3.font.bold: true
 
             onClicked:

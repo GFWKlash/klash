@@ -19,24 +19,6 @@ Maui.Page
     property int initialTab: -1
     onInitialTabChanged: if (initialTab >= 0) _tabBar.currentIndex = initialTab
 
-    function formatBytes(bytes)
-    {
-        if (bytes < 1024)
-            return bytes + " B"
-
-        const units = ["KB", "MB", "GB", "TB"]
-        let value = bytes / 1024
-        let unit = 0
-
-        while (value >= 1024 && unit < units.length - 1)
-        {
-            value /= 1024
-            unit++
-        }
-
-        return (unit < 2 ? value.toFixed(1) : value.toFixed(2)) + " " + units[unit]
-    }
-
     headBar.visible: !root.isWide
 
     headBar.leftContent: Maui.ToolButtonMenu
@@ -174,7 +156,7 @@ Maui.Page
                         {
                             opacity: 0.7
                             horizontalAlignment: Text.AlignRight
-                            text: "↑ " + control.formatBytes(model.upload) + "\n↓ " + control.formatBytes(model.download)
+                            text: "↑ " + Klash.KlashTheme.formatBytes(model.upload) + "\n↓ " + Klash.KlashTheme.formatBytes(model.download)
                         }
 
                         ToolButton
@@ -222,11 +204,12 @@ Maui.Page
                             width: parent.width - Maui.Style.space.big * 2
                             x: Maui.Style.space.big
                             wrapMode: Text.WrapAnywhere
-                            font.family: "Menlo"
+                            font.family: Klash.KlashTheme.systemFixedFontFamily
                             font.pointSize: Maui.Style.defaultFontSize * 0.85
-                            color: model.level === 3 ? "#f44336"
-                                 : (model.level === 2 ? "#ff9800"
-                                 : (model.level === 0 ? "#607d8b" : control.Maui.Theme.textColor))
+                            color: model.level === 3 ? Klash.KlashTheme.errorColor
+                                 : (model.level === 2 ? Klash.KlashTheme.warningColor
+                                 : (model.level === 0 ? Klash.KlashTheme.unknownColor
+                                                      : control.Maui.Theme.textColor))
                             text: model.time + "  " + model.message
                         }
                     }

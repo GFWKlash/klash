@@ -84,6 +84,11 @@ QColor KlashTheme::unknownColor() const
     return isDarkPalette() ? QColor(0x9e, 0x9e, 0x9e) : QColor(0x75, 0x75, 0x75);
 }
 
+QColor KlashTheme::interactiveColor() const
+{
+    return isDarkPalette() ? QColor(0x64, 0xb5, 0xf6) : QColor(0x1d, 0x99, 0xf3);
+}
+
 QColor KlashTheme::delayColor(int delay) const
 {
     // 0xFFFF (65535) is the core's "unknown" sentinel

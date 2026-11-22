@@ -17,17 +17,6 @@ Pane
     // Full proxy browser with drill-in
     property string currentGroup: ""
 
-    function delayColor(delay)
-    {
-        if (delay <= 0 || delay >= 0xFFFF)
-            return "#9e9e9e"
-        if (delay < 200)
-            return "#4caf50"
-        if (delay < 500)
-            return "#ff9800"
-        return "#f44336"
-    }
-
     Klash.ProxiesModel
     {
         id: _groupsModel
@@ -131,7 +120,7 @@ Pane
                         Label
                         {
                             opacity: 0.6
-                            font.pixelSize: 12
+                            font.pointSize: 9
                             text: model.typeString
                                   + (model.groupCount > 0 ? " · " + qsTr("%1 nodes").arg(model.groupCount) : "")
                                   + (model.now.length > 0 ? " · " + qsTr("now: %1").arg(model.now) : "")
@@ -178,7 +167,7 @@ Pane
                         Layout.fillWidth: true
                         spacing: 2
                         Label { text: model.name + (model.supportUdp ? "  ·  UDP" : "") }
-                        Label { opacity: 0.6; font.pixelSize: 12; text: model.typeString }
+                        Label { opacity: 0.6; font.pointSize: 9; text: model.typeString }
                     }
 
                     Rectangle
@@ -186,13 +175,13 @@ Pane
                         radius: 14
                         width: 92
                         height: 28
-                        color: control.delayColor(model.delay)
+                        color: Klash.KlashTheme.delayColor(model.delay)
 
                         Label
                         {
                             anchors.centerIn: parent
                             color: "white"
-                            font.pixelSize: 12
+                            font.pointSize: 9
                             font.weight: Font.Bold
                             text: (model.delay > 0 && model.delay < 0xFFFF) ? model.delay + " ms"
                                 : (model.delay === 0 ? qsTr("timeout") : "—")

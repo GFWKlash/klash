@@ -78,24 +78,6 @@ Maui.Page
         }
     }
 
-    function formatBytes(bytes)
-    {
-        if (bytes < 1024)
-            return bytes + " B"
-
-        const units = ["KB", "MB", "GB", "TB"]
-        let value = bytes / 1024
-        let unit = 0
-
-        while (value >= 1024 && unit < units.length - 1)
-        {
-            value /= 1024
-            unit++
-        }
-
-        return (unit < 2 ? value.toFixed(1) : value.toFixed(2)) + " " + units[unit]
-    }
-
     Flickable
     {
         anchors.fill: parent
@@ -134,8 +116,9 @@ Maui.Page
                         Layout.preferredWidth: 14
                         Layout.preferredHeight: 14
                         radius: 7
-                        color: Klash.KlashCore.coreRunning ? "#4caf50"
-                             : (Klash.KlashCore.coreStarting ? "#ff9800" : "#f44336")
+                        color: Klash.KlashCore.coreRunning ? Klash.KlashTheme.successColor
+                             : (Klash.KlashCore.coreStarting ? Klash.KlashTheme.warningColor
+                                                             : Klash.KlashTheme.errorColor)
                     }
 
                     ColumnLayout
@@ -177,7 +160,7 @@ Maui.Page
                 Layout.fillWidth: true
                 visible: Klash.KlashCore.lastError.length > 0 && !Klash.KlashCore.coreRunning
                 text: Klash.KlashCore.lastError
-                color: "#f44336"
+                color: Klash.KlashTheme.errorColor
                 wrapMode: Text.WrapAnywhere
             }
 
@@ -220,15 +203,15 @@ Maui.Page
                             {
                                 font.pointSize: Maui.Style.defaultFontSize * 1.3
                                 font.bold: true
-                                text: formatBytes(modelData.up ? Klash.KlashCore.realtimeUp
-                                                               : Klash.KlashCore.realtimeDown) + "/s"
+                text: Klash.KlashTheme.formatBytes(modelData.up ? Klash.KlashCore.realtimeUp
+                                                                : Klash.KlashCore.realtimeDown) + "/s"
                             }
 
                             Label
                             {
                                 opacity: 0.7
-                                text: i18n("total %1").arg(formatBytes(modelData.up ? Klash.KlashCore.totalUp
-                                                                                    : Klash.KlashCore.totalDown))
+                                text: i18n("total %1").arg(Klash.KlashTheme.formatBytes(modelData.up ? Klash.KlashCore.totalUp
+                                                                                                    : Klash.KlashCore.totalDown))
                             }
                         }
                     }

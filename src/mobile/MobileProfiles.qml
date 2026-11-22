@@ -12,24 +12,6 @@ import org.maui.klash 1.0 as Klash
 
 Pane
 {
-    function formatBytes(bytes)
-    {
-        if (bytes < 1024)
-            return bytes + " B"
-
-        const units = ["KB", "MB", "GB", "TB"]
-        let value = bytes / 1024
-        let unit = 0
-
-        while (value >= 1024 && unit < units.length - 1)
-        {
-            value /= 1024
-            unit++
-        }
-
-        return (unit < 2 ? value.toFixed(1) : value.toFixed(2)) + " " + units[unit]
-    }
-
     function formatDate(secs)
     {
         return secs > 0 ? new Date(secs * 1000).toLocaleDateString() : ""
@@ -85,7 +67,7 @@ Pane
                         Label
                         {
                             opacity: 0.6
-                            font.pixelSize: 12
+                            font.pointSize: 9
                             elide: Text.ElideMiddle
                             Layout.fillWidth: true
                             text: (modelData.source.startsWith("http") ? modelData.source : qsTr("local file"))
@@ -95,10 +77,10 @@ Pane
                         Label
                         {
                             visible: modelData.total > 0
-                            font.pixelSize: 12
-                            color: "#ff9800"
-                            text: control.formatBytes(modelData.download + modelData.upload)
-                                  + " / " + control.formatBytes(modelData.total)
+                            font.pointSize: 9
+                            color: Klash.KlashTheme.warningColor
+                            text: Klash.KlashTheme.formatBytes(modelData.download + modelData.upload)
+                                  + " / " + Klash.KlashTheme.formatBytes(modelData.total)
                                   + (modelData.expire > 0
                                      ? "  ·  " + qsTr("expires %1").arg(control.formatDate(modelData.expire))
                                      : "")
@@ -152,7 +134,7 @@ Pane
         {
             x: 16
             visible: Klash.KlashCore.lastError.length > 0
-            color: "#f44336"
+            color: Klash.KlashTheme.errorColor
             Layout.fillWidth: true
             wrapMode: Text.WrapAnywhere
             text: Klash.KlashCore.lastError

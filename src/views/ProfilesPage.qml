@@ -61,24 +61,6 @@ Maui.Page
         }
     ]
 
-    function formatBytes(bytes)
-    {
-        if (bytes < 1024)
-            return bytes + " B"
-
-        const units = ["KB", "MB", "GB", "TB"]
-        let value = bytes / 1024
-        let unit = 0
-
-        while (value >= 1024 && unit < units.length - 1)
-        {
-            value /= 1024
-            unit++
-        }
-
-        return (unit < 2 ? value.toFixed(1) : value.toFixed(2)) + " " + units[unit]
-    }
-
     FileDialog
     {
         id: _fileDialog
@@ -122,7 +104,7 @@ Maui.Page
             {
                 Layout.fillWidth: true
                 visible: Klash.KlashCore.lastError.length > 0
-                color: "#f44336"
+                color: Klash.KlashTheme.errorColor
                 wrapMode: Text.WrapAnywhere
                 text: Klash.KlashCore.lastError
             }
@@ -173,7 +155,7 @@ Maui.Page
             {
                 x: Maui.Style.space.big
                 visible: Klash.KlashCore.lastError.length > 0
-                color: "#f44336"
+                color: Klash.KlashTheme.errorColor
                 width: parent.width - Maui.Style.space.big * 2
                 wrapMode: Text.WrapAnywhere
                 text: Klash.KlashCore.lastError
@@ -198,12 +180,13 @@ Maui.Page
                          + "  ·  " + i18n("updated %1").arg(new Date(modelData.updated * 1000).toLocaleDateString())
 
             label3.text: (modelData.total > 0
-                          ? formatBytes(modelData.download + modelData.upload) + " / " + formatBytes(modelData.total)
+                          ? Klash.KlashTheme.formatBytes(modelData.download + modelData.upload) + " / " + Klash.KlashTheme.formatBytes(modelData.total)
                           : "")
                          + (modelData.expire > 0
                             ? "  ·  " + i18n("expires %1").arg(new Date(modelData.expire * 1000).toLocaleDateString())
                             : "")
-            label3.color: modelData.total > 0 && (modelData.download + modelData.upload) / modelData.total > 0.9 ? "#ff9800" : "#9e9e9e"
+            label3.color: modelData.total > 0 && (modelData.download + modelData.upload) / modelData.total > 0.9
+                          ? Klash.KlashTheme.warningColor : Klash.KlashTheme.unknownColor
 
             onClicked:
             {

@@ -28,11 +28,14 @@
 
 #include "KlashCore.h"
 #include "ProfileController.h"
+#include "KlashTheme.h"
+#include "Nav.h"
 #include "ProxiesModel.h"
 #include "ProxyGroupModel.h"
 #include "ConnectionsModel.h"
 #include "LogModel.h"
 #include "RulesModel.h"
+#include "StringSortFilterProxyModel.h"
 #include "KlashRedirectLog.h"
 
 #define KLASH_URI "org.maui.klash"
@@ -65,10 +68,13 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "KlashCore", KlashCore::instance());
     qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "Profiles", ProfileController::instance());
     qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "Logs", LogModel::instance());
+    qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "Nav", Nav::instance());
+    qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "KlashTheme", KlashTheme::instance());
     qmlRegisterType<ProxiesModel>(KLASH_URI, 1, 0, "ProxiesModel");
     qmlRegisterType<ProxyGroupModel>(KLASH_URI, 1, 0, "ProxyGroupModel");
     qmlRegisterType<ConnectionsModel>(KLASH_URI, 1, 0, "ConnectionsModel");
     qmlRegisterType<RulesModel>(KLASH_URI, 1, 0, "RulesModel");
+    qmlRegisterType<StringSortFilterProxyModel>(KLASH_URI, 1, 0, "SortFilterProxyModel");
 
     // page < 0 loads a page directly to surface its own compile errors
     const QUrl directUrl = page == -1 ? QUrl(QStringLiteral("qrc:/views/ProxiesPage.qml"))

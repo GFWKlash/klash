@@ -3,6 +3,8 @@ set(SNAPSHOT_SRCS
     main.cpp
     ${CMAKE_SOURCE_DIR}/src/helpers/KlashCore.cpp
     ${CMAKE_SOURCE_DIR}/src/helpers/ProfileController.cpp
+    ${CMAKE_SOURCE_DIR}/src/helpers/KlashTheme.cpp
+    ${CMAKE_SOURCE_DIR}/src/helpers/Nav.cpp
     ${CMAKE_SOURCE_DIR}/src/helpers/MacOSDesktopProxyHelper.cpp
     ${CMAKE_SOURCE_DIR}/src/helpers/UnixDesktopProxyHelper.cpp
     ${CMAKE_SOURCE_DIR}/src/models/ProxiesModel.cpp
@@ -10,6 +12,7 @@ set(SNAPSHOT_SRCS
     ${CMAKE_SOURCE_DIR}/src/models/ConnectionsModel.cpp
     ${CMAKE_SOURCE_DIR}/src/models/LogModel.cpp
     ${CMAKE_SOURCE_DIR}/src/models/RulesModel.cpp
+    ${CMAKE_SOURCE_DIR}/src/models/StringSortFilterProxyModel.cpp
     ${CMAKE_SOURCE_DIR}/src/log/KlashRedirectLog.cpp
     # AUTORCC embeds the real app's QML and assets
     ${CMAKE_SOURCE_DIR}/src/qml.qrc

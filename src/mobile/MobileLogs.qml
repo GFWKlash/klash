@@ -57,11 +57,11 @@ Pane
                 x: 8
                 topPadding: 2
                 wrapMode: Text.WrapAnywhere
-                font.family: "Menlo"
-                font.pixelSize: 11
-                color: model.level === 3 ? "#f44336"
-                     : (model.level === 2 ? "#ff9800"
-                     : (model.level === 0 ? "#607d8b" : undefined))
+                font.family: Klash.KlashTheme.systemFixedFontFamily
+                font.pointSize: 8.25
+                color: model.level === 3 ? Klash.KlashTheme.errorColor
+                     : (model.level === 2 ? Klash.KlashTheme.warningColor
+                     : (model.level === 0 ? Klash.KlashTheme.unknownColor : undefined))
                 text: model.time + "  " + model.message
             }
 
