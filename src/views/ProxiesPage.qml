@@ -150,7 +150,8 @@ Maui.Page
 
             onClicked:
             {
-                Klash.KlashCore.selectProxy(control.currentGroup, model.name)
+                if (!Klash.KlashCore.selectProxy(control.currentGroup, model.name))
+                    root.notifyError(i18n("Failed to select %1").arg(model.name))
             }
         }
     }

@@ -70,7 +70,11 @@ Maui.Page
                         to: 65535
                         editable: true
                         value: Klash.KlashCore.mixedPort > 0 ? Klash.KlashCore.mixedPort : 7890
-                        onValueModified: Klash.KlashCore.mixedPort = value
+                        onValueModified:
+                        {
+                            Klash.KlashCore.mixedPort = value
+                            root.notify(i18n("Applied"))
+                        }
                     }
                 }
 
@@ -83,7 +87,11 @@ Maui.Page
                         to: 65535
                         editable: true
                         value: Klash.KlashCore.httpPort
-                        onValueModified: Klash.KlashCore.httpPort = value
+                        onValueModified:
+                        {
+                            Klash.KlashCore.httpPort = value
+                            root.notify(i18n("Applied"))
+                        }
                     }
                 }
 
@@ -96,7 +104,11 @@ Maui.Page
                         to: 65535
                         editable: true
                         value: Klash.KlashCore.socksPort
-                        onValueModified: Klash.KlashCore.socksPort = value
+                        onValueModified:
+                        {
+                            Klash.KlashCore.socksPort = value
+                            root.notify(i18n("Applied"))
+                        }
                     }
                 }
 
@@ -110,7 +122,11 @@ Maui.Page
                         to: 65535
                         editable: true
                         value: Klash.KlashCore.redirPort
-                        onValueModified: Klash.KlashCore.redirPort = value
+                        onValueModified:
+                        {
+                            Klash.KlashCore.redirPort = value
+                            root.notify(i18n("Applied"))
+                        }
                     }
                 }
 
@@ -124,7 +140,11 @@ Maui.Page
                         to: 65535
                         editable: true
                         value: Klash.KlashCore.tproxyPort
-                        onValueModified: Klash.KlashCore.tproxyPort = value
+                        onValueModified:
+                        {
+                            Klash.KlashCore.tproxyPort = value
+                            root.notify(i18n("Applied"))
+                        }
                     }
                 }
             }
@@ -161,7 +181,11 @@ Maui.Page
                     {
                         Layout.preferredWidth: 160
                         text: Klash.KlashCore.boundAddress
-                        onEditingFinished: Klash.KlashCore.boundAddress = text
+                        onEditingFinished:
+                        {
+                            Klash.KlashCore.boundAddress = text
+                            root.notify(i18n("Applied"))
+                        }
                     }
                 }
 
@@ -172,7 +196,11 @@ Maui.Page
                     {
                         model: ["Debug", "Info", "Warning", "Error", "Silent"]
                         currentIndex: Math.max(0, Klash.KlashCore.logLevel)
-                        onActivated: Klash.KlashCore.logLevel = currentIndex
+                        onActivated:
+                        {
+                            Klash.KlashCore.logLevel = currentIndex
+                            root.notify(i18n("Applied"))
+                        }
                     }
                 }
             }
@@ -188,7 +216,11 @@ Maui.Page
                     Switch
                     {
                         checked: Klash.KlashCore.systemProxyFollowsCore
-                        onToggled: Klash.KlashCore.systemProxyFollowsCore = checked
+                        onToggled:
+                        {
+                            Klash.KlashCore.systemProxyFollowsCore = checked
+                            root.notify(i18n("Applied"))
+                        }
                     }
                 }
 
@@ -201,6 +233,7 @@ Maui.Page
                         onToggled:
                         {
                             Klash.KlashCore.startCoreAtLaunch = checked
+                            root.notify(i18n("Applied"))
                             if (checked && !Klash.KlashCore.coreRunning)
                                 Klash.KlashCore.startCore()
                         }

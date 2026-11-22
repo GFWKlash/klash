@@ -12,6 +12,8 @@ import org.maui.klash 1.0 as Klash
 
 Pane
 {
+    id: control
+
     function formatDate(secs)
     {
         return secs > 0 ? new Date(secs * 1000).toLocaleDateString() : ""
@@ -97,11 +99,15 @@ Pane
                     ToolButton
                     {
                         text: qsTr("Remove")
-                        onClicked: Klash.Profiles.removeProfile(modelData.id)
+                        onClicked: _removeDialog.openFor(modelData.id, modelData.name)
                     }
                 }
 
-                onClicked: Klash.Profiles.activate(modelData.id)
+                onClicked:
+                {
+                    if (!Klash.Profiles.activate(modelData.id))
+                        root.notifyError(qsTr("Failed to activate %1").arg(modelData.name))
+                }
             }
         }
 
@@ -138,6 +144,64 @@ Pane
             Layout.fillWidth: true
             wrapMode: Text.WrapAnywhere
             text: Klash.KlashCore.lastError
+        }
+    }
+
+    // Deletion confirmation (docs/UX.md §3.3): removing a profile deletes
+    // the file on disk and cannot be undone
+    Dialog
+    {
+        id: _removeDialog
+
+        property string profileId: ""
+        property string profileName: ""
+        property bool isActive: profileId.length > 0 && profileId === Klash.Profiles.activeProfile
+
+        function openFor(id, name)
+        {
+            profileId = id
+            profileName = name
+            open()
+        }
+
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(parent ? parent.width - 32 : 360, 360)
+        modal: true
+        title: qsTr("Remove profile")
+
+        ColumnLayout
+        {
+            width: parent.width
+            spacing: 8
+
+            Label
+            {
+                Layout.fillWidth: true
+                wrapMode: Text.WrapAnywhere
+                text: _removeDialog.isActive
+                      ? qsTr("Delete %1? It is the active profile and the core will fall back to no configuration.").arg(_removeDialog.profileName)
+                      : qsTr("Delete %1? The configuration file will be removed from disk.").arg(_removeDialog.profileName)
+            }
+
+            DialogButtonBox
+            {
+                Button
+                {
+                    text: qsTr("Cancel")
+                    flat: true
+                    onClicked: _removeDialog.reject()
+                }
+
+                Button
+                {
+                    text: qsTr("Remove")
+                    onClicked:
+                    {
+                        Klash.Profiles.removeProfile(_removeDialog.profileId)
+                        _removeDialog.accept()
+                    }
+                }
+            }
         }
     }
 }

@@ -53,4 +53,53 @@ ApplicationWindow
         MobileProfiles {}
         MobileLogs {}
     }
+
+    // Global feedback layer (docs/UX.md §3.2): backend errors are visible
+    // from every tab
+    Snackbar
+    {
+        id: _snackbar
+    }
+
+    function notify(message)
+    {
+        _snackbar.show(message)
+    }
+
+    function notifyError(message)
+    {
+        _snackbar.showError(message)
+    }
+
+    Connections
+    {
+        target: Klash.KlashCore
+
+        function onCoreStartFailed(reason)
+        {
+            root.notifyError(reason)
+        }
+    }
+
+    Connections
+    {
+        target: Klash.Profiles
+
+        function onProfileError(message)
+        {
+            root.notifyError(message)
+        }
+
+        function onProfileImported(id)
+        {
+            root.notify(qsTr("Profile imported"))
+        }
+
+        function onProfileActivated(id)
+        {
+            const entry = Klash.Profiles.profiles.find(p => p.id === id)
+            root.notify(entry ? qsTr("Switched to %1").arg(entry.name)
+                              : qsTr("Profile switched"))
+        }
+    }
 }

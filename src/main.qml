@@ -13,6 +13,7 @@ import org.mauikit.controls as Maui
 import org.maui.klash 1.0 as Klash
 
 import "views"
+import "components"
 
 Maui.ApplicationWindow
 {
@@ -129,6 +130,55 @@ Maui.ApplicationWindow
         function onItemSelected(index)
         {
             root.openPage(index)
+        }
+    }
+
+    // Global feedback layer (docs/UX.md §3.2): bridge the backend error
+    // and success signals so outcomes are visible from any page
+    Snackbar
+    {
+        id: _snackbar
+    }
+
+    function notify(message)
+    {
+        _snackbar.show(message)
+    }
+
+    function notifyError(message)
+    {
+        _snackbar.showError(message)
+    }
+
+    Connections
+    {
+        target: Klash.KlashCore
+
+        function onCoreStartFailed(reason)
+        {
+            root.notifyError(reason)
+        }
+    }
+
+    Connections
+    {
+        target: Klash.Profiles
+
+        function onProfileError(message)
+        {
+            root.notifyError(message)
+        }
+
+        function onProfileImported(id)
+        {
+            root.notify(i18n("Profile imported"))
+        }
+
+        function onProfileActivated(id)
+        {
+            const entry = Klash.Profiles.profiles.find(p => p.id === id)
+            root.notify(entry ? i18n("Switched to %1").arg(entry.name)
+                              : i18n("Profile switched"))
         }
     }
 }

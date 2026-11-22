@@ -189,7 +189,11 @@ Pane
                     }
                 }
 
-                onClicked: Klash.KlashCore.selectProxy(control.currentGroup, model.name)
+                onClicked:
+                {
+                    if (!Klash.KlashCore.selectProxy(control.currentGroup, model.name))
+                        root.notifyError(qsTr("Failed to select %1").arg(model.name))
+                }
             }
         }
     }

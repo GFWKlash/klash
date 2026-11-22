@@ -57,6 +57,12 @@ set(mobile_SRCS
 find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2 Network)
 qt_add_executable(klash_mobile ${mobile_SRCS} MANUAL_FINALIZATION)
 
+# Shared UI components live in the desktop source tree; both builds compile
+# them into their own module. QT_RESOURCE_ALIAS keeps the file flat next to
+# the page files so same-directory type resolution finds it.
+set_source_files_properties(${KLASH_SRC}/components/Snackbar.qml PROPERTIES
+    QT_RESOURCE_ALIAS Snackbar.qml)
+
 qt_add_qml_module(klash_mobile
     URI org.maui.klash.mobile
     VERSION 1.0
@@ -66,6 +72,7 @@ qt_add_qml_module(klash_mobile
         MobileProxies.qml
         MobileProfiles.qml
         MobileLogs.qml
+        ${KLASH_SRC}/components/Snackbar.qml
     RESOURCE_PREFIX "/"
     OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/klash_mobile_qml")
 

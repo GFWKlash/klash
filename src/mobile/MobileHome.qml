@@ -264,7 +264,8 @@ Pane
 
                 onClicked:
                 {
-                    Klash.KlashCore.selectProxy(_membersSheet.groupName, model.name)
+                    if (!Klash.KlashCore.selectProxy(_membersSheet.groupName, model.name))
+                        root.notifyError(qsTr("Failed to select %1").arg(model.name))
                     _membersModel.refresh()
                 }
             }
