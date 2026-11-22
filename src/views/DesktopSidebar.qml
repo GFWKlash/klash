@@ -3,93 +3,97 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-
 import QtQuick
-import QtQml
-
 import QtQuick.Controls
+import QtQuick.Layouts
 
+import org.kde.kirigami as Kirigami
 import org.mauikit.controls as Maui
+import org.maui.klash 1.0 as Klash
 
+// Desktop navigation sidebar (docs/UX.md §2.3): compact icon+label rows
+// driven by the Nav page registry. The current page is marked by highlight
+// background, bold label and an emblem - not by color alone.
 Item
 {
     id: control
 
+    anchors.fill: parent
+
     signal itemSelected(int index)
 
-    ListModel {
-        id: desktopSidebarModel
-
-        ListElement {
-            label: "Home"
-            icon: "home"
-        }
-        ListElement {
-            label: "Proxies"
-            icon: "network-server"
-        }
-        ListElement {
-            label: "Profiles"
-            icon: "document-import"
-        }
-        ListElement {
-            label: "Data"
-            icon: "dashboard-show"
-        }
-        ListElement {
-            label: "Settings"
-            icon: "settings-configure"
-        }
-    }
-
-    Maui.ListBrowser
+    ListView
     {
+        id: _pagesList
+
         anchors.fill: parent
-        id: _listBrowser
-        topPadding: 0
-        bottomPadding: 0
+        anchors.margins: Maui.Style.space.small
+        anchors.topMargin: Maui.Style.space.medium
+        anchors.bottomMargin: Maui.Style.space.medium
 
-        flickable.topMargin: Maui.Style.space.medium
-        flickable.bottomMargin: Maui.Style.space.medium
-        flickable.header: Column
+        spacing: Maui.Style.space.tiny
+        interactive: false
+        model: Klash.Nav.pages
+        currentIndex: Klash.Nav.currentPageIndex
+
+        delegate: ItemDelegate
         {
-            width: parent.width
-            spacing: Maui.Style.space.medium
+            id: _pageRow
 
-            GridView
+            required property var model
+            required property int index
+
+            readonly property bool isCurrent: index === Klash.Nav.currentPageIndex
+
+            width: ListView.view.width
+            height: Maui.Style.iconSizes.medium + Maui.Style.space.medium
+            hoverEnabled: true
+
+            background: Rectangle
             {
-                id: _quickSection
-                implicitHeight: contentHeight + Maui.Style.space.medium * 1.5
-                currentIndex : 0
-                width: parent.width
-                cellWidth: Math.floor(parent.width)
-                cellHeight: 80
-                interactive: false
+                radius: Maui.Style.radiusV
+                color: _pageRow.isCurrent ? control.Maui.Theme.highlightColor
+                        : (_pageRow.hovered ? control.Maui.Theme.hoverColor : "transparent")
+            }
 
-                model: desktopSidebarModel
+            contentItem: RowLayout
+            {
+                spacing: Maui.Style.space.medium
 
-                delegate: Item
+                Kirigami.Icon
                 {
-                    height: GridView.view.cellHeight
-                    width: GridView.view.cellWidth
+                    Layout.leftMargin: Maui.Style.space.small
+                    Layout.preferredWidth: Maui.Style.iconSizes.medium
+                    Layout.preferredHeight: Maui.Style.iconSizes.medium
+                    isMask: true
+                    source: _pageRow.model.icon
+                    color: _pageRow.isCurrent ? control.Maui.Theme.highlightedTextColor
+                                             : control.Maui.Theme.textColor
+                }
 
-                    Maui.GridBrowserDelegate
-                    {
-                        radius: 15
-                        anchors.fill: parent
-                        anchors.margins: Maui.Style.space.tiny
-                        iconSource: model.icon +  (Qt.platform.os == "android" || Qt.platform.os == "osx" ? ("-sidebar") : "")
-                        iconSizeHint: Maui.Style.iconSizes.huge
-                        // template.isMask: true
-                        label1.text: model.label
-                        labelsVisible: true
-                        onClicked:
-                        {
-                            control.itemSelected(index)
-                        }
-                    }
+                Label
+                {
+                    Layout.fillWidth: true
+                    text: i18n(_pageRow.model.name)
+                    font.bold: _pageRow.isCurrent
+                    color: _pageRow.isCurrent ? control.Maui.Theme.highlightedTextColor
+                                             : control.Maui.Theme.textColor
+                    elide: Text.ElideRight
+                }
+
+                Kirigami.Icon
+                {
+                    Layout.rightMargin: Maui.Style.space.small
+                    visible: _pageRow.isCurrent
+                    Layout.preferredWidth: Maui.Style.iconSizes.small
+                    Layout.preferredHeight: Maui.Style.iconSizes.small
+                    isMask: true
+                    source: "emblem-default"
+                    color: control.Maui.Theme.highlightedTextColor
                 }
             }
+
+            onClicked: control.itemSelected(_pageRow.index)
         }
     }
 }

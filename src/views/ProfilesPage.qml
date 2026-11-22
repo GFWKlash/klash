@@ -18,15 +18,9 @@ Maui.Page
 
     headBar.visible: !root.isWide
 
-    headBar.leftContent: Maui.ToolButtonMenu
+    headBar.leftContent: NavMenuButton
     {
-        icon.name: "application-menu"
-
-        MenuItem { text: i18n("Home"); icon.name: "home"; onTriggered: root.openPage(0) }
-        MenuItem { text: i18n("Proxies"); icon.name: "network-server"; onTriggered: root.openPage(1) }
-        MenuItem { text: i18n("Profiles"); icon.name: "document-import"; onTriggered: root.openPage(2) }
-        MenuItem { text: i18n("Data"); icon.name: "dashboard-show"; onTriggered: root.openPage(3) }
-        MenuItem { text: i18n("Settings"); icon.name: "settings-configure"; onTriggered: root.openPage(4) }
+        onNavigate: (index) => root.openPage(index)
     }
 
     headBar.middleContent: RowLayout

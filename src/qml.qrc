@@ -7,5 +7,6 @@
         <file>views/SettingsPage.qml</file>
         <file>views/DataPage.qml</file>
         <file>views/DesktopSidebar.qml</file>
+        <file>views/NavMenuButton.qml</file>
     </qresource>
 </RCC>

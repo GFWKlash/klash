@@ -91,7 +91,11 @@ int main(int argc, char *argv[])
         return 1;
     }
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-    window->resize(1100, 720);
+    // Optional window size override (argv[6] width, argv[7] height) to
+    // exercise the narrow-window layouts
+    const int grabWidth = argc > 6 ? QString::fromLocal8Bit(argv[6]).toInt() : 1100;
+    const int grabHeight = argc > 7 ? QString::fromLocal8Bit(argv[7]).toInt() : 720;
+    window->resize(grabWidth, grabHeight);
 
     KlashRedirectLog logRedirector;
     logRedirector.enableRedirect();

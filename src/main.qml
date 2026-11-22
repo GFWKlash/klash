@@ -10,6 +10,7 @@ import QtQuick.Layouts
 
 import org.kde.kirigami as Kirigami
 import org.mauikit.controls as Maui
+import org.maui.klash 1.0 as Klash
 
 import "views"
 
@@ -24,6 +25,7 @@ Maui.ApplicationWindow
     function openPage(index, group)
     {
         // 0 = Home, 1 = Proxies, 2 = Profiles, 3 = Data, 4 = Settings
+        // (mirrors the Nav page registry)
         switch (index)
         {
         case 1:
@@ -46,6 +48,8 @@ Maui.ApplicationWindow
             _stackView.replace(_homePageComp)
             break
         }
+
+        Klash.Nav.currentPageIndex = index
     }
 
     Component
@@ -55,59 +59,6 @@ Maui.ApplicationWindow
         HomePage
         {
             Maui.Controls.showCSD: true
-
-            headBar.leftContent: Maui.ToolButtonMenu
-            {
-                icon.name: "application-menu"
-
-                MenuItem
-                {
-                    text: i18n("Home")
-                    icon.name: "home"
-                    onTriggered: root.openPage(0)
-                }
-
-                MenuItem
-                {
-                    text: i18n("Proxies")
-                    icon.name: "network-server"
-                    onTriggered: root.openPage(1)
-                }
-
-                MenuItem
-                {
-                    text: i18n("Data")
-                    icon.name: "dashboard-show"
-                    onTriggered: root.openPage(2)
-                }
-
-                MenuItem
-                {
-                    text: i18n("Settings")
-                    icon.name: "settings-configure"
-                    onTriggered: root.openPage(3)
-                }
-            }
-
-            headBar.middleContent: RowLayout
-            {
-                spacing: 2
-                Layout.maximumWidth: 500
-                Layout.minimumWidth: 0
-
-                Image
-                {
-                    sourceSize.height: Maui.Style.iconSizes.big
-                    sourceSize.width: Maui.Style.iconSizes.big
-                    source: "qrc:/assets/logo.png"
-                }
-
-                Label
-                {
-                    font.bold: true
-                    text: i18n("Klash")
-                }
-            }
         }
     }
 
@@ -156,8 +107,7 @@ Maui.ApplicationWindow
         id: _sideBarView
         anchors.fill: parent
 
-        sideBar.preferredWidth: Kirigami.Units.gridUnit
-            * (Maui.Handy.isWindows ? 15 : 13)
+        sideBar.preferredWidth: Kirigami.Units.gridUnit * 10
 
         sideBarContent: DesktopSidebar
         {

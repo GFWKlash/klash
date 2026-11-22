@@ -11,20 +11,21 @@ Nav::Nav(QObject *parent)
 {
     // Labels stay untranslated here; each UI translates at the usage site
     // (i18n on desktop, qsTr on mobile). Icons are freedesktop icon theme
-    // names; the mobile tab bar is text-only and ignores them.
+    // names chosen from the bundled Luv theme's coverage; the mobile tab
+    // bar is text-only and ignores them.
     m_pages = QVariantList{
         QVariantMap{{QStringLiteral("id"), QStringLiteral("home")},
                     {QStringLiteral("name"), QStringLiteral("Home")},
-                    {QStringLiteral("icon"), QStringLiteral("home")}},
+                    {QStringLiteral("icon"), QStringLiteral("go-home")}},
         QVariantMap{{QStringLiteral("id"), QStringLiteral("proxies")},
                     {QStringLiteral("name"), QStringLiteral("Proxies")},
-                    {QStringLiteral("icon"), QStringLiteral("network-server")}},
+                    {QStringLiteral("icon"), QStringLiteral("network-workgroup")}},
         QVariantMap{{QStringLiteral("id"), QStringLiteral("profiles")},
                     {QStringLiteral("name"), QStringLiteral("Profiles")},
                     {QStringLiteral("icon"), QStringLiteral("document-import")}},
         QVariantMap{{QStringLiteral("id"), QStringLiteral("data")},
                     {QStringLiteral("name"), QStringLiteral("Data")},
-                    {QStringLiteral("icon"), QStringLiteral("dashboard-show")}},
+                    {QStringLiteral("icon"), QStringLiteral("view-media-chart")}},
         QVariantMap{{QStringLiteral("id"), QStringLiteral("settings")},
                     {QStringLiteral("name"), QStringLiteral("Settings")},
                     {QStringLiteral("icon"), QStringLiteral("settings-configure")}},
