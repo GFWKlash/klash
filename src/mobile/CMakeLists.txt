@@ -78,6 +78,28 @@ else()
     target_link_libraries(klash_mobile ${KLASH_CORE_LIB})
 endif()
 
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    # Static Qt: link the QML plugins the mobile UI imports
+    set(_qtqml "${CMAKE_PREFIX_PATH}/qml")
+    foreach(plug
+        QtQuick/libqtquick2plugin
+        QtQuick/Window/libquickwindowplugin
+        QtQuick/Layouts/libqquicklayoutsplugin
+        QtQml/Models/libmodelsplugin
+        QtQml/WorkerScript/libworkerscriptplugin
+        QtQuick/Controls/libqtquickcontrols2plugin
+        QtQuick/Templates/libqtquicktemplates2plugin
+        QtQuick/Controls/impl/libqtquickcontrols2implplugin
+        QtQuick/Controls/iOS/libqtquickcontrols2iosstyleplugin
+        QtQuick/Controls/iOS/impl/libqtquickcontrols2iosstyleimplplugin
+        QtQuick/Controls/Basic/libqtquickcontrols2basicstyleplugin
+        QtQuick/Controls/Basic/impl/libqtquickcontrols2basicstyleimplplugin
+        QtQuick/Shapes/libqmlshapesplugin
+        QtQuick/Effects/libeffectsplugin)
+        target_link_libraries(klash_mobile "${_qtqml}/${plug}.a")
+    endforeach()
+endif()
+
 if(APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
     target_link_libraries(klash_mobile
         "-framework CoreFoundation" "-framework Security")

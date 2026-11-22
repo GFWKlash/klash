@@ -42,7 +42,7 @@ make && make apk
    目标（`build_clash.py` 扩展参数化 GOOS/GOARCH）
 4. gradle 工程接入 Qt6 的 android 部署（qt_add_executable 自带）
 
-## M9 — iOS 🔶（模拟器应用构建完成；运行截图受 CoreSimulator 服务僵死阻塞）
+## M9 — iOS 🔶（.app 构建成功；运行截图受两个环境阻塞点限制）
 
 **状态**：iOS 模拟器 .app 构建编译链接成功（x86_64 模拟器 slice）；
 simctl 部署/启动/截图被本机 CoreSimulator 服务僵死阻塞（`simctl list` 亦
@@ -59,6 +59,18 @@ simctl 部署/启动/截图被本机 CoreSimulator 服务僵死阻塞（`simctl 
   编译），UI 降级为 iOS style（后续启用）
 - 正式分发路线（不变）：NEPacketTunnelProvider 扩展承载内核 + App Groups
   共享配置 + NetworkExtension entitlement + TestFlight
+
+**剩余两个阻塞点（均在环境层，非工程层）**：
+1. 本机 CoreSimulator 服务僵死（simctl list 亦挂起，重启机器/打开
+   Simulator.app 一般可恢复）——恢复后 simctl install/launch/screenshot 即可
+   补运行截图
+2. 手动链接 iOS 静态 QML 插件已推进到最后一个符号（qml_register_types_*
+   系列定义不在官方 iOS kit 的任何库中——Qt 官方由 qt_add_executable 的
+   qt_import_qml_plugins 自动生成对应定义）。改用官方 CMake 流程即可解决：
+   把 src/mobile/CMakeLists.txt 的 plain add_executable 换回 qt_add_executable
+   并以 keyword 签名统一链接（已验证 desktop CMake 的 Qt6 框架链接全通，
+   仅 Android 官方部署器与我们需要的自定义 Go .so 打包方式在 CMake 下仍需
+   适配）
 
 ## M10 — 远期方向（ROADMAP 原文保留）
 

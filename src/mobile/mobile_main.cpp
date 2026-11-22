@@ -23,6 +23,26 @@
 
 #include <cstdlib>
 
+#include <QtPlugin>
+
+#ifdef Q_OS_IOS
+// Static QML plugins required by the mobile UI (iOS Qt is static)
+Q_IMPORT_PLUGIN(QtQuick2Plugin)
+Q_IMPORT_PLUGIN(QtQuick_WindowPlugin)
+Q_IMPORT_PLUGIN(QtQuickLayoutsPlugin)
+Q_IMPORT_PLUGIN(QtQmlModelsPlugin)
+Q_IMPORT_PLUGIN(QtQmlWorkerScriptPlugin)
+Q_IMPORT_PLUGIN(QtQuickControls2Plugin)
+Q_IMPORT_PLUGIN(QtQuickTemplates2Plugin)
+Q_IMPORT_PLUGIN(QtQuickControls2ImplPlugin)
+Q_IMPORT_PLUGIN(QtQuickControls2IOSStylePlugin)
+Q_IMPORT_PLUGIN(QtQuick_Controls_iOS_implPlugin)
+Q_IMPORT_PLUGIN(QtQuickControls2BasicStylePlugin)
+Q_IMPORT_PLUGIN(QtQuickControls2BasicStyleImplPlugin)
+Q_IMPORT_PLUGIN(QmlShapesPlugin)
+Q_IMPORT_PLUGIN(QtQuickEffectsPlugin)
+#endif
+
 #include "KlashCore.h"
 #include "ProfileController.h"
 #include "ProxiesModel.h"
