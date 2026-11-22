@@ -36,6 +36,8 @@ set(mobile_SRCS
     mobile_main.cpp
     ${KLASH_SRC}/helpers/KlashCore.cpp
     ${KLASH_SRC}/helpers/ProfileController.cpp
+    ${KLASH_SRC}/helpers/KlashTheme.cpp
+    ${KLASH_SRC}/helpers/Nav.cpp
     # system proxy helpers need QProcess, which iOS forbids
     $<$<NOT:$<PLATFORM_ID:iOS>>:${KLASH_SRC}/helpers/MacOSDesktopProxyHelper.cpp>
     $<$<NOT:$<PLATFORM_ID:iOS>>:${KLASH_SRC}/helpers/UnixDesktopProxyHelper.cpp>
@@ -44,6 +46,7 @@ set(mobile_SRCS
     ${KLASH_SRC}/models/ConnectionsModel.cpp
     ${KLASH_SRC}/models/LogModel.cpp
     ${KLASH_SRC}/models/RulesModel.cpp
+    ${KLASH_SRC}/models/StringSortFilterProxyModel.cpp
     ${KLASH_SRC}/log/KlashRedirectLog.cpp
     ${KLASH_SRC}/lib_assets.qrc
     )

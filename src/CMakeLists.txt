@@ -7,6 +7,8 @@ set(klash_SRCS
     main.cpp
     helpers/KlashCore.cpp
     helpers/ProfileController.cpp
+    helpers/KlashTheme.cpp
+    helpers/Nav.cpp
     helpers/MacOSDesktopProxyHelper.cpp
     helpers/UnixDesktopProxyHelper.cpp
     models/ProxiesModel.cpp
@@ -14,6 +16,7 @@ set(klash_SRCS
     models/ConnectionsModel.cpp
     models/LogModel.cpp
     models/RulesModel.cpp
+    models/StringSortFilterProxyModel.cpp
     log/KlashRedirectLog.cpp
 )
 

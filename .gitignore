@@ -63,3 +63,6 @@ vvave
 # Add generated
 .clang-format
 aqtinstall.log
+.zcode/
+build/
+build-*/
