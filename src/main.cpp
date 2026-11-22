@@ -3,6 +3,9 @@
 #include <QDir>
 #include <QIcon>
 #include <QLockFile>
+#include <QLocalServer>
+#include <QLocalSocket>
+#include <QQuickWindow>
 #include <QStandardPaths>
 
 #include <QQmlApplicationEngine>
@@ -57,11 +60,18 @@ int main(int argc, char *argv[])
 
     MauiApp::instance()->setIconName("qrc:/assets/logo.png");
 
-    // The core is owned by the first process; further instances exit.
+    // The core is owned by the first process; further instances wake the
+    // running one instead of exiting silently (docs/UX.md §2.6)
     QLockFile lockFile(QDir::temp().absoluteFilePath("klash.lock"));
     lockFile.setStaleLockTime(0);
     if (!lockFile.tryLock(100)) {
-        qDebug() << "[Klash] Another instance is already running";
+        qDebug() << "[Klash] Another instance is already running, waking it up";
+        QLocalSocket socket;
+        socket.connectToServer(QStringLiteral("klash.show"));
+        if (socket.waitForConnected(200)) {
+            socket.write("show\n");
+            socket.waitForBytesWritten(200);
+        }
         return 0;
     }
 
@@ -168,14 +178,80 @@ int main(int argc, char *argv[])
                      profileMenu, rebuildProfileMenu);
 
     menu->addSeparator();
+
+    // Mode submenu (docs/UX.md §2.6): mirrors mihomo's Global/Rule/Direct
+    QMenu *modeMenu = menu->addMenu(QIcon::fromTheme("view-media-chart"), i18n("Mode"));
+    const QList<QPair<QAction *, int>> modeActions = {
+        { modeMenu->addAction(i18n("Global")), 0 },
+        { modeMenu->addAction(i18n("Rule")), 1 },
+        { modeMenu->addAction(i18n("Direct")), 2 },
+    };
+    for (const auto &entry : modeActions) {
+        entry.first->setCheckable(true);
+        QObject::connect(entry.first, &QAction::triggered, core, [core, value = entry.second]() {
+            core->setMode(value);
+        });
+    }
+    auto updateModeActions = [core, modeActions]() {
+        for (const auto &entry : modeActions) {
+            entry.first->setChecked(core->mode() == entry.second);
+        }
+    };
+    QObject::connect(core, &KlashCore::modeChanged, modeMenu, updateModeActions);
+    updateModeActions();
+
+    // System proxy toggle (ClashX semantics)
+    auto systemProxyAction = menu->addAction(QIcon::fromTheme("preferences-system-network"), i18n("System proxy"));
+    systemProxyAction->setCheckable(true);
+    systemProxyAction->setChecked(core->systemProxyActive());
+    QObject::connect(systemProxyAction, &QAction::triggered, core, [core]() {
+        if (core->systemProxyActive()) {
+            core->clearSystemProxy();
+        } else {
+            core->applySystemProxy();
+        }
+    });
+    QObject::connect(core, &KlashCore::systemProxyActiveChanged, systemProxyAction, [core, systemProxyAction]() {
+        systemProxyAction->setChecked(core->systemProxyActive());
+    });
+
+    menu->addSeparator();
     menu->addAction(QIcon::fromTheme("application-exit"), i18n("Quit"), []() { qApp->quit(); });
 
     // Set systray
     QSystemTrayIcon systray;
-    systray.setToolTip("Klash");
     systray.setIcon(QIcon(":/assets/logo.png"));
     systray.setVisible(true);
     systray.setContextMenu(menu);
+
+    // The tooltip follows the core state (color-coded icons are handled by
+    // the status chip inside the app)
+    auto updateTooltip = [core, &systray]() {
+        systray.setToolTip(core->coreRunning() ? QStringLiteral("Klash - running")
+                                               : QStringLiteral("Klash - stopped"));
+    };
+    QObject::connect(core, &KlashCore::coreRunningChanged, &systray, updateTooltip);
+    updateTooltip();
+
+    // A left click on the tray icon toggles the main window
+    QObject::connect(&systray, &QSystemTrayIcon::activated, &systray, [&engine](QSystemTrayIcon::ActivationReason reason) {
+        if (reason != QSystemTrayIcon::Trigger) {
+            return;
+        }
+        const auto roots = engine.rootObjects();
+        if (roots.isEmpty()) {
+            return;
+        }
+        auto *window = qobject_cast<QQuickWindow *>(roots.first());
+        if (!window) {
+            return;
+        }
+        window->setVisible(!window->isVisible());
+        if (window->isVisible()) {
+            window->raise();
+            window->requestActivate();
+        }
+    });
 
     // Keep running when the window is closed
     app.setQuitOnLastWindowClosed(false);
@@ -183,6 +259,29 @@ int main(int argc, char *argv[])
 
     const QUrl url("qrc:/main.qml");
     engine.load(url);
+
+    // Single-instance wake channel: later launches send "show" and this
+    // process raises its window (docs/UX.md §2.6)
+    QLocalServer::removeServer(QStringLiteral("klash.show"));
+    auto *wakeServer = new QLocalServer(&app);
+    wakeServer->listen(QStringLiteral("klash.show"));
+    QObject::connect(wakeServer, &QLocalServer::newConnection, wakeServer, [&engine, wakeServer]() {
+        while (wakeServer->hasPendingConnections()) {
+            QLocalSocket *conn = wakeServer->nextPendingConnection();
+            conn->readAll();
+            conn->deleteLater();
+        }
+        const auto roots = engine.rootObjects();
+        if (roots.isEmpty()) {
+            return;
+        }
+        auto *window = qobject_cast<QQuickWindow *>(roots.first());
+        if (window) {
+            window->show();
+            window->raise();
+            window->requestActivate();
+        }
+    });
 
     // Bring up the embedded core right away (unless disabled in settings),
     // loading the active profile when one exists

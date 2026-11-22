@@ -53,7 +53,9 @@ Maui.Page
             icon.name: "document-open"
             text: i18n("Import file")
             onClicked: _fileDialog.open()
-        }
+        },
+
+        StatusChip {}
     ]
 
     FileDialog

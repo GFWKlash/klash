@@ -133,6 +133,18 @@ Maui.ApplicationWindow
         }
     }
 
+    // Persistent status chip for wide windows (docs/UX.md §2.5): core
+    // state, mode and the system proxy stay visible on every page; on
+    // narrow windows the pages host the chip in their head bars instead
+    StatusChip
+    {
+        visible: root.isWide
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.margins: 8
+        z: 1000
+    }
+
     // Global feedback layer (docs/UX.md §3.2): bridge the backend error
     // and success signals so outcomes are visible from any page
     Snackbar

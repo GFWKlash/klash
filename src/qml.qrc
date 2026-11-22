@@ -8,6 +8,7 @@
         <file>views/DataPage.qml</file>
         <file>views/DesktopSidebar.qml</file>
         <file>views/NavMenuButton.qml</file>
+        <file>views/StatusChip.qml</file>
         <file>components/Snackbar.qml</file>
         <file>components/EmptyState.qml</file>
     </qresource>

@@ -37,6 +37,8 @@ Maui.Page
         text: control.currentGroup
     }
 
+    headBar.rightContent: StatusChip {}
+
     Klash.ProxiesModel
     {
         id: _groupsModel

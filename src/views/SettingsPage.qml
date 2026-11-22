@@ -22,6 +22,8 @@ Maui.Page
         onNavigate: (index) => root.openPage(index)
     }
 
+    headBar.rightContent: StatusChip {}
+
     headBar.middleContent: RowLayout
     {
         Image

@@ -68,7 +68,9 @@ Maui.Page
                 Klash.Logs.clear()
                 root.notify(i18n("Log cleared"))
             }
-        }
+        },
+
+        StatusChip {}
     ]
 
     Klash.ConnectionsModel
