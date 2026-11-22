@@ -103,6 +103,9 @@ Pane
             Label { font.weight: Font.Bold; text: qsTr("Mode") }
             Item { Layout.fillWidth: true }
 
+            // Single-choice semantics (docs/UX.md §4.1): exactly one mode active
+            ButtonGroup { id: _modeGroup }
+
             Repeater
             {
                 // mihomo mode enum: Global=0, Rule=1, Direct=2
@@ -116,6 +119,7 @@ Pane
 
                     width: 72
                     height: 40
+                    ButtonGroup.group: _modeGroup
                     checkable: true
                     checked: Klash.KlashCore.mode === modelData.value
 

@@ -62,6 +62,8 @@ qt_add_executable(klash_mobile ${mobile_SRCS} MANUAL_FINALIZATION)
 # the page files so same-directory type resolution finds it.
 set_source_files_properties(${KLASH_SRC}/components/Snackbar.qml PROPERTIES
     QT_RESOURCE_ALIAS Snackbar.qml)
+set_source_files_properties(${KLASH_SRC}/components/EmptyState.qml PROPERTIES
+    QT_RESOURCE_ALIAS EmptyState.qml)
 
 qt_add_qml_module(klash_mobile
     URI org.maui.klash.mobile
@@ -73,6 +75,7 @@ qt_add_qml_module(klash_mobile
         MobileProfiles.qml
         MobileLogs.qml
         ${KLASH_SRC}/components/Snackbar.qml
+        ${KLASH_SRC}/components/EmptyState.qml
     RESOURCE_PREFIX "/"
     OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/klash_mobile_qml")
 

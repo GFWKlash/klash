@@ -10,6 +10,7 @@ import QtQuick.Layouts
 
 import org.mauikit.controls as Maui
 import org.maui.klash 1.0 as Klash
+import "../components"
 
 Maui.Page
 {
@@ -94,9 +95,21 @@ Maui.Page
             currentIndex: _tabBar.currentIndex
 
             // ---- Connections ----
-            Maui.ListBrowser
+            Item
             {
-                flickable.header: Column
+                EmptyState
+                {
+                    anchors.centerIn: parent
+                    visible: _connectionsModel.count === 0
+                    title: i18n("No active connections")
+                    description: i18n("Connections routed through the core show up here in real time.")
+                }
+
+                Maui.ListBrowser
+                {
+                    anchors.fill: parent
+                    visible: _connectionsModel.count > 0
+                    flickable.header: Column
                 {
                     width: parent.width
                     topPadding: Maui.Style.space.medium
@@ -160,11 +173,20 @@ Maui.Page
                         }
                     }
                 }
+                }
             }
 
             // ---- Logs ----
             Item
             {
+                EmptyState
+                {
+                    anchors.centerIn: parent
+                    visible: Klash.Logs.count === 0
+                    title: i18n("No log entries")
+                    description: i18n("Core messages appear here as they arrive; use the level filter to narrow them down.")
+                }
+
                 ComboBox
                 {
                     id: _logFilter
@@ -182,6 +204,7 @@ Maui.Page
                     anchors.fill: parent
                     id: _logBrowser
 
+                    visible: Klash.Logs.count > 0
                     model: Klash.Logs
 
                     delegate: Item
@@ -213,32 +236,45 @@ Maui.Page
             }
 
             // ---- Rules ----
-            Maui.ListBrowser
+            Item
             {
-                flickable.header: Column
+                EmptyState
                 {
-                    width: parent.width
-                    topPadding: Maui.Style.space.medium
-
-                    Label
-                    {
-                        x: Maui.Style.space.big
-                        opacity: 0.7
-                        text: i18n("%1 rules").arg(_rulesModel.count)
-                    }
+                    anchors.centerIn: parent
+                    visible: _rulesModel.count === 0
+                    title: i18n("No rules")
+                    description: i18n("The routing rules of the active profile show up here.")
                 }
 
-                model: _rulesModel
-
-                delegate: Maui.ListBrowserDelegate
+                Maui.ListBrowser
                 {
-                    required property var model
-                    required property int index
+                    anchors.fill: parent
+                    visible: _rulesModel.count > 0
+                    flickable.header: Column
+                    {
+                        width: parent.width
+                        topPadding: Maui.Style.space.medium
 
-                    width: ListView.view.width
+                        Label
+                        {
+                            x: Maui.Style.space.big
+                            opacity: 0.7
+                            text: i18n("%1 rules").arg(_rulesModel.count)
+                        }
+                    }
 
-                    label1.text: model.payload.length > 0 ? model.payload : "—"
-                    label2.text: model.type + "  →  " + model.proxy
+                    model: _rulesModel
+
+                    delegate: Maui.ListBrowserDelegate
+                    {
+                        required property var model
+                        required property int index
+
+                        width: ListView.view.width
+
+                        label1.text: model.payload.length > 0 ? model.payload : "—"
+                        label2.text: model.type + "  →  " + model.proxy
+                    }
                 }
             }
         }

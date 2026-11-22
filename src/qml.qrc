@@ -9,5 +9,6 @@
         <file>views/DesktopSidebar.qml</file>
         <file>views/NavMenuButton.qml</file>
         <file>components/Snackbar.qml</file>
+        <file>components/EmptyState.qml</file>
     </qresource>
 </RCC>

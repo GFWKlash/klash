@@ -11,6 +11,7 @@ import QtQuick.Layouts
 
 import org.mauikit.controls as Maui
 import org.maui.klash 1.0 as Klash
+import "../components"
 
 Maui.Page
 {
@@ -129,9 +130,30 @@ Maui.Page
         }
     }
 
+    // Empty state (docs/UX.md §3.1, §4.3): guide new users to the import CTAs
+    EmptyState
+    {
+        anchors.centerIn: parent
+        visible: Klash.Profiles.profiles.length === 0
+        title: i18n("No profiles yet")
+        description: i18n("Import a subscription URL or a local configuration file. Switching profiles updates the core in place.")
+        Button
+        {
+            text: i18n("Import subscription")
+            onClicked: _urlPopup.open()
+        }
+
+        Button
+        {
+            text: i18n("Import file")
+            onClicked: _fileDialog.open()
+        }
+    }
+
     Maui.ListBrowser
     {
         anchors.fill: parent
+        visible: Klash.Profiles.profiles.length > 0
 
         flickable.header: Column
         {
@@ -194,6 +216,7 @@ Maui.Page
     // below the list to keep delegates simple
     footer: Column
     {
+        visible: Klash.Profiles.profiles.length > 0
         width: parent ? parent.width : 0
         topPadding: Maui.Style.space.medium
         bottomPadding: Maui.Style.space.big

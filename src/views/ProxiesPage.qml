@@ -10,6 +10,7 @@ import QtQuick.Layouts
 
 import org.mauikit.controls as Maui
 import org.maui.klash 1.0 as Klash
+import "../components"
 
 Maui.Page
 {
@@ -81,11 +82,30 @@ Maui.Page
         }
     }
 
+    // Empty states (docs/UX.md §3.1): stopped core with a start shortcut,
+    // or a running core whose profile defines no groups
+    EmptyState
+    {
+        anchors.centerIn: parent
+        visible: control.currentGroup.length === 0 && _groupsModel.count === 0
+        title: Klash.KlashCore.coreRunning ? i18n("No proxy groups")
+                                           : i18n("Core is not running")
+        description: Klash.KlashCore.coreRunning
+                     ? i18n("The active profile does not define any proxy groups.")
+                     : i18n("Start the core to load the proxies of the active profile.")
+        Button
+        {
+            visible: !Klash.KlashCore.coreRunning
+            text: i18n("Start core")
+            onClicked: Klash.KlashCore.startCore()
+        }
+    }
+
     // ---- Group list ----
     Maui.ListBrowser
     {
         anchors.fill: parent
-        visible: control.currentGroup.length === 0
+        visible: control.currentGroup.length === 0 && _groupsModel.count > 0
 
         flickable.header: Column
         {
@@ -122,10 +142,18 @@ Maui.Page
     }
 
     // ---- Group members ----
+    EmptyState
+    {
+        anchors.centerIn: parent
+        visible: control.currentGroup.length > 0 && _membersModel.count === 0
+        title: i18n("No nodes in this group")
+        description: i18n("The group %1 does not contain any node.").arg(control.currentGroup)
+    }
+
     Maui.ListBrowser
     {
         anchors.fill: parent
-        visible: control.currentGroup.length > 0
+        visible: control.currentGroup.length > 0 && _membersModel.count > 0
 
         model: _membersModel
 

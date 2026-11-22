@@ -10,6 +10,7 @@ import QtQuick.Layouts
 
 import org.mauikit.controls as Maui
 import org.maui.klash 1.0 as Klash
+import "../components"
 
 Maui.Page
 {
@@ -43,9 +44,25 @@ Maui.Page
         }
     }
 
+    // First-run onboarding (docs/UX.md §4.1): without any profile the home
+    // content is replaced by a guided CTA
+    EmptyState
+    {
+        anchors.centerIn: parent
+        visible: Klash.Profiles.profiles.length === 0
+        title: i18n("Welcome to Klash")
+        description: i18n("Import a Clash subscription or a local configuration file to set the core up, then start it from here.")
+        Button
+        {
+            text: i18n("Add a profile")
+            onClicked: root.openPage(2)
+        }
+    }
+
     Flickable
     {
         anchors.fill: parent
+        visible: Klash.Profiles.profiles.length > 0
         contentWidth: width
         contentHeight: _mainLayout.implicitHeight + Maui.Style.space.big * 2
         clip: true
@@ -206,6 +223,9 @@ Maui.Page
 
                     Item { Layout.fillWidth: true }
 
+                    // Segmented single-choice control (docs/UX.md §4.1)
+                    ButtonGroup { id: _modeGroup }
+
                     Repeater
                     {
                         // Mode enum follows mihomo: Global=0, Rule=1, Direct=2
@@ -215,14 +235,39 @@ Maui.Page
                             { label: i18n("Direct"), value: 2 }
                         ]
 
-                        Button
+                        delegate: AbstractButton
                         {
+                            id: _segmentButton
+
                             required property var modelData
 
+                            hoverEnabled: true
+                            implicitWidth: _segmentLabel.implicitWidth + Maui.Style.space.big
+                            implicitHeight: Maui.Style.iconSizes.medium + Maui.Style.space.medium
+
+                            ButtonGroup.group: _modeGroup
                             checkable: true
                             checked: Klash.KlashCore.mode === modelData.value
-                            text: modelData.label
                             onClicked: Klash.KlashCore.setMode(modelData.value)
+
+                            background: Rectangle
+                            {
+                                radius: Maui.Style.radiusV
+                                color: _segmentButton.checked ? Klash.KlashTheme.interactiveColor
+                                        : (_segmentButton.hovered ? control.Maui.Theme.hoverColor
+                                                                  : "transparent")
+                            }
+
+                            contentItem: Label
+                            {
+                                id: _segmentLabel
+
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                text: _segmentButton.modelData.label
+                                color: _segmentButton.checked ? "#ffffff"
+                                                              : control.Maui.Theme.textColor
+                            }
                         }
                     }
                 }
