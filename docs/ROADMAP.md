@@ -18,7 +18,7 @@
 | 三 | **M6** 日志页 + 连接页 + 规则页 | 查看/过滤/关闭连接 | macOS + Linux | ✅ 4610200 |
 | 四 | **M7** 系统代理 + 打包分发 | macOS/Linux helper、desktop/metainfo/图标、CI | macOS + Linux | ✅ 本提交 |
 | 四 | **M8** Android | VpnService + TUN + gradle 模板 | Android | ✅ 模拟器验收（7504b6b，docs/screenshots/08-*） |
-| 四 | **M9** iOS | NEPacketTunnelProvider + gomobile framework | iOS | 🔶 模拟器 .app 构建完成；运行截图被 CoreSimulator 僵死阻塞（docs/MOBILE.md） |
+| 四 | **M9** iOS | NEPacketTunnelProvider + gomobile framework | iOS | ✅ 模拟器验收（97a8b04，docs/screenshots/09-ios-simulator.png）；真机签名验证待设备 |
 | 五 | **M10** 远期 | providers UI、geodata/sniffer 管理、Flatpak 等 | — | 📋 方向级保留 |
 
 M1 与 M0 相互独立可并行；M2 依赖两者。
