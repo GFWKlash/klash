@@ -73,7 +73,8 @@ qt_add_qml_module(klash_mobile
         MobileHome.qml
         MobileProxies.qml
         MobileProfiles.qml
-        MobileLogs.qml
+        MobileData.qml
+        MobileSettings.qml
         ${KLASH_SRC}/components/Snackbar.qml
         ${KLASH_SRC}/components/EmptyState.qml
     RESOURCE_PREFIX "/"

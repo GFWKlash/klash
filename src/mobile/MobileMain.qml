@@ -20,25 +20,29 @@ ApplicationWindow
     title: qsTr("Klash")
     color: Qt.styleHints.colorScheme === Qt.Dark ? "#121212" : "#f5f6f8"
 
-    // Mobile navigation: bottom tabs (thumb reach), no hover-dependent UI
+    // Tab to select on creation (snapshot/test hook; -1 keeps the default)
+    property int initialTab: -1
+    onInitialTabChanged: if (initialTab >= 0) _tabBar.currentIndex = initialTab
+
+    // Mobile navigation: bottom tabs (thumb reach), no hover-dependent UI.
+    // The page set comes from the Nav registry so the mobile and desktop
+    // apps always expose the same pages with the same names (docs/UX.md §2.4)
     footer: TabBar
     {
         id: _tabBar
 
         Repeater
         {
-            model: [
-                { label: qsTr("Home"), icon: "home" },
-                { label: qsTr("Proxies"), icon: "network" },
-                { label: qsTr("Profiles"), icon: "description" },
-                { label: qsTr("Logs"), icon: "text_snippet" }
-            ]
+            model: Klash.Nav.pages
 
             TabButton
             {
-                required property var modelData
-                width: implicitWidth
-                text: modelData.label
+                required property var model
+
+                font.pointSize: 11
+                leftPadding: 4
+                rightPadding: 4
+                text: qsTr(model.name)
             }
         }
     }
@@ -51,7 +55,8 @@ ApplicationWindow
         MobileHome {}
         MobileProxies {}
         MobileProfiles {}
-        MobileLogs {}
+        MobileData {}
+        MobileSettings {}
     }
 
     // Global feedback layer (docs/UX.md §3.2): backend errors are visible

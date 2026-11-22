@@ -104,6 +104,14 @@ int main(int argc, char *argv[])
         return 1;
     }
 
+    // Snapshot hook: KLASH_SNAPSHOT_TAB=<0-4> selects the bottom tab before
+    // the grab, mirroring the desktop initialDataTab hook
+    const QByteArray snapshotTab = qgetenv("KLASH_SNAPSHOT_TAB");
+    if (!snapshotTab.isEmpty()) {
+        engine.rootObjects().first()->setProperty(
+            "initialTab", QString::fromLocal8Bit(snapshotTab).toInt());
+    }
+
     KlashCore::instance()->startCore();
 
     // Snapshot hook: KLASH_SNAPSHOT=<png path> grabs the window and exits

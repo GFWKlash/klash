@@ -20,18 +20,20 @@ mihomo 内核在 Android 上工作正常（截图 docs/screenshots/08-android-*.
   c-archive）
 - `src/mobile/`：**纯 Qt Quick Controls 移动 UI**（Material 样式、底部 TabBar
   导航、底部弹层选节点），不依赖 MauiKit/KF6 —— 移动端只需 Qt kit + Go 核心
-- `src/mobile/klash_mobile.pro`：qmake 构建（Qt Android kit 的 qmake + NDK）
-  → androiddeployqt → APK；Go .so 经 ANDROID_EXTRA_LIBS 打包
+- Android 构建走 CMake（`qt_add_qml_module` + `ANDROID_EXTRA_LIBS` 打包 Go
+  .so；原 qmake 工程因 mobile.qrc 从未入库且与共享组件双构建冲突，已移除）
 - 模拟器：adb install + QtActivity 启动 + adb screencap 验证
 
 构建命令：
 ```
 cd clash && python3 build_clash.py --android arm64
-mkdir -p build-android-arm64 && cd build-android-arm64
-export ANDROID_SDK_ROOT=~/Library/Android/sdk
-export ANDROID_NDK_ROOT=~/Library/Android/sdk/ndk/28.2.13676358
-~/Qt-mobile/6.10.2/android_arm64_v8a/bin/qmake ../src/mobile/klash_mobile.pro
-make && make apk
+cmake -S src/mobile -B build-android-arm64 \
+  -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake \
+  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 \
+  -DQT_HOST_PATH=$HOME/Qt-mobile/6.10.2/gcc_64 \
+  -DCMAKE_PREFIX_PATH=$HOME/Qt-mobile/6.10.2/android_arm64_v8a \
+  -DKLASH_CORE_LIB=$PWD/clash/libclash-android-arm64.so
+cmake --build build-android-arm64
 
 剩余步骤：
 1. `main.cpp` Android 分支：`QNativeInterface::QAndroidApplication` 替代

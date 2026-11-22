@@ -89,17 +89,35 @@ Pane
                         }
                     }
 
+                    // Row-level overflow menu with 48dp touch target
+                    // (docs/UX.md §5)
                     ToolButton
                     {
-                        visible: modelData.source.startsWith("http")
-                        text: qsTr("Update")
-                        onClicked: Klash.Profiles.updateProfile(modelData.id)
-                    }
+                        width: 48
+                        height: 48
+                        text: "⋯"
+                        onClicked: _profileMenu.open()
 
-                    ToolButton
-                    {
-                        text: qsTr("Remove")
-                        onClicked: _removeDialog.openFor(modelData.id, modelData.name)
+                        Menu
+                        {
+                            id: _profileMenu
+
+                            y: parent.height
+
+                            MenuItem
+                            {
+                                visible: modelData.source.startsWith("http")
+                                height: visible ? implicitHeight : 0
+                                text: qsTr("Update")
+                                onTriggered: Klash.Profiles.updateProfile(modelData.id)
+                            }
+
+                            MenuItem
+                            {
+                                text: qsTr("Remove")
+                                onTriggered: _removeDialog.openFor(modelData.id, modelData.name)
+                            }
+                        }
                     }
                 }
 
