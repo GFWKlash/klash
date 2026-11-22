@@ -1,7 +1,23 @@
 # Mobile UI target: pure Qt Quick Controls (no MauiKit/KF6) so it can be
 # cross-compiled for Android and iOS with just a Qt mobile kit. Shares all
 # backend C++ with the desktop app.
-# Works standalone (-S src/mobile) and as a subdirectory of the desktop app
+#
+# Standalone usage (Android):
+#   cmake -S src/mobile -B build-android \
+#     -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake \
+#     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 \
+#     -DQT_HOST_PATH=/path/to/desktop-qt \
+#     -DCMAKE_PREFIX_PATH=$HOME/Qt-mobile/6.10.2/android_arm64_v8a \
+#     -DKLASH_CORE_LIB=$PWD/clash/libclash-android-arm64.so
+#
+# Standalone usage (iOS simulator):
+#   cmake -S src/mobile -B build-ios \
+#     -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphonesimulator \
+#     -DCMAKE_OSX_ARCHITECTURES=x86_64 \
+#     -DCMAKE_PREFIX_PATH=$HOME/Qt-mobile/6.10.2/ios \
+#     -DCMAKE_FIND_ROOT_PATH=$HOME/Qt-mobile/6.10.2/ios \
+#     -DQT_HOST_PATH=/opt/homebrew \
+#     -DKLASH_CORE_LIB=$PWD/clash/libclash-ios-sim-x86_64.a
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     cmake_minimum_required(VERSION 3.20)
     project(klash_mobile LANGUAGES CXX)
@@ -29,21 +45,32 @@ set(mobile_SRCS
     ${KLASH_SRC}/models/LogModel.cpp
     ${KLASH_SRC}/models/RulesModel.cpp
     ${KLASH_SRC}/log/KlashRedirectLog.cpp
-    # AUTORCC embeds the mobile QML
-    ${CMAKE_CURRENT_SOURCE_DIR}/mobile.qrc
     ${KLASH_SRC}/lib_assets.qrc
     )
 
-# Plain add_executable: Android/iOS packaging goes through qmake
-# (klash_mobile.pro); this CMake target is for desktop development runs
-add_executable(klash_mobile ${mobile_SRCS})
+# qt_add_executable + manual finalization: finalize wires in the static
+# QML plugins with their init objects BEFORE our own links, avoiding the
+# keyword/plain signature mix that broke earlier attempts
+find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2 Network)
+qt_add_executable(klash_mobile ${mobile_SRCS} MANUAL_FINALIZATION)
+
+qt_add_qml_module(klash_mobile
+    URI org.maui.klash.mobile
+    VERSION 1.0
+    QML_FILES
+        MobileMain.qml
+        MobileHome.qml
+        MobileProxies.qml
+        MobileProfiles.qml
+        MobileLogs.qml
+    RESOURCE_PREFIX "/"
+    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/klash_mobile_qml")
 
 set_target_properties(klash_mobile PROPERTIES
     MACOSX_BUNDLE TRUE
     MACOSX_BUNDLE_GUI_IDENTIFIER "org.maui.klash"
     MACOSX_BUNDLE_BUNDLE_VERSION "0.0.1"
-    MACOSX_BUNDLE_SHORT_VERSION_STRING "0.0.1"
-    XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "org.maui.klash")
+    MACOSX_BUNDLE_SHORT_VERSION_STRING "0.0.1")
 
 # The Go core arrives as a c-shared library per platform; the desktop
 # host build links the c-archive, mobile cross builds link the .so
@@ -55,33 +82,40 @@ endif()
 if(KLASH_CORE_LIB MATCHES "\\.so$")
     add_library(clashcore SHARED IMPORTED)
     set_target_properties(clashcore PROPERTIES IMPORTED_LOCATION "${KLASH_CORE_LIB}")
-    set(QT_ANDROID_EXTRA_LIBS "${KLASH_CORE_LIB}")
+    # Qt's android deployer bundles this library into the APK
+    set_target_properties(klash_mobile PROPERTIES
+        QT_ANDROID_EXTRA_LIBS "${KLASH_CORE_LIB}")
 endif()
 
 target_include_directories(klash_mobile PRIVATE
-    ${CMAKE_SOURCE_DIR}/src
+    ${KLASH_SRC}
     ${KLASH_SRC}/helpers
     ${KLASH_SRC}/models
     ${KLASH_SRC}/log
-    ${KLASH_CLASH})
+    ${KLASH_CLASH}
+    ${CMAKE_SOURCE_DIR}/clash)
 
-find_package(Qt6 REQUIRED COMPONENTS QuickControls2)
+qt_finalize_executable(klash_mobile)
 
-target_link_libraries(klash_mobile
+target_link_libraries(klash_mobile PRIVATE
     Qt6::Quick Qt6::Qml Qt6::QuickControls2 Qt6::Network)
 
-target_link_libraries(klash_mobile pthread)
-
 if(KLASH_CORE_LIB MATCHES "\\.so$")
-    target_link_libraries(klash_mobile clashcore)
+    target_link_libraries(klash_mobile PRIVATE clashcore)
 else()
-    target_link_libraries(klash_mobile ${KLASH_CORE_LIB})
+    target_link_libraries(klash_mobile PRIVATE ${KLASH_CORE_LIB})
 endif()
 
+target_link_libraries(klash_mobile PRIVATE pthread)
+
+# iOS static Qt: every QML plugin archive and every module framework must
+# be force-loaded — ld cannot resolve symbols inside the ar-archive slice
+# of a fat framework, and the static QML plugin registrations (Q_IMPORT_
+# PLUGIN above) only pull their own members
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
-    # Static Qt: link the QML plugins the mobile UI imports
     set(_qtqml "${CMAKE_PREFIX_PATH}/qml")
-    foreach(plug
+    set(_qtlib "${CMAKE_PREFIX_PATH}/lib")
+    set(_plugins
         QtQuick/libqtquick2plugin
         QtQuick/Window/libquickwindowplugin
         QtQuick/Layouts/libqquicklayoutsplugin
@@ -96,13 +130,22 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         QtQuick/Controls/Basic/impl/libqtquickcontrols2basicstyleimplplugin
         QtQuick/Shapes/libqmlshapesplugin
         QtQuick/Effects/libeffectsplugin)
-        target_link_libraries(klash_mobile "${_qtqml}/${plug}.a")
+    foreach(plug ${_plugins})
+        target_link_libraries(klash_mobile PRIVATE "-Wl,-force_load,${_qtqml}/${plug}.a")
+    endforeach()
+    foreach(fw QtQuickControls2IOSStyleImpl QtQuickControls2Impl
+               QtQuickControls2Basic QtQuickControls2BasicStyleImpl
+               QtQuickTemplates2 QtQuickLayouts
+               QtQuickShapes QtQuickEffects QtQuick QtQmlMeta
+               QtQmlWorkerScript QtOpenGL QtGui QtQml)
+        target_link_libraries(klash_mobile PRIVATE
+            "-Wl,-force_load,${_qtlib}/${fw}.framework/${fw}")
     endforeach()
 endif()
 
 if(APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
-    target_link_libraries(klash_mobile
+    target_link_libraries(klash_mobile PRIVATE
         "-framework CoreFoundation" "-framework Security")
 elseif(UNIX AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS" AND NOT ANDROID)
-    target_link_libraries(klash_mobile resolv)
+    target_link_libraries(klash_mobile PRIVATE resolv)
 endif()

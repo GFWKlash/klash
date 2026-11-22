@@ -42,21 +42,26 @@ make && make apk
    目标（`build_clash.py` 扩展参数化 GOOS/GOARCH）
 4. gradle 工程接入 Qt6 的 android 部署（qt_add_executable 自带）
 
-## M9 — iOS 🔶（.app 构建成功；运行截图受两个环境阻塞点限制）
+## M9 — iOS ✅（模拟器验收完成）
 
-**状态**：iOS 模拟器 .app 构建编译链接成功（x86_64 模拟器 slice）；
-simctl 部署/启动/截图被本机 CoreSimulator 服务僵死阻塞（`simctl list` 亦
-挂起，机器级环境问题），设备/签名验证需在正常环境执行。
+**状态**：iOS 模拟器 .app 构建、安装、启动、运行全部完成——内嵌 mihomo
+内核在 iOS 模拟器（iPhone 16 Pro Max, iOS 18.6, x86_64 slice 经 Rosetta）
+中启动并渲染 iOS 原生样式 UI（截图 docs/screenshots/09-ios-simulator.png）。
+真机验证需开发者签名。
 
 实现：
-- `clash/build_clash.py --ios-sim x86_64`：iOS 模拟器 Go 核心
-  （c-archive，符号已验证）；设备版 `--ios` 同样可用
-- Qt iOS kit 经 aqtinstall 安装；`src/mobile` 以
+- `clash/build_clash.py --ios-sim x86_64`：iOS 模拟器 Go 核心（c-archive，
+  符号已验证）；设备版 `--ios` 同样可用
+- Qt iOS kit 经 aqtinstall 安装；`src/mobile` 用 **qt_add_qml_module**
+  （QML 变 QML 模块 → finalize 自动导入全部静态 QML 插件）+
   `-DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphonesimulator
   -DCMAKE_OSX_ARCHITECTURES=x86_64` 交叉编译出 klash_mobile.app
-  （bundle id org.maui.klash，Info.plist 自动生成）
+  （bundle id org.maui.klash）
 - iOS 上系统代理禁用（QProcess/系统代理 API 均不可用，KlashCore 按平台条件
-  编译），UI 降级为 iOS style（后续启用）
+  编译），UI 使用 iOS style（原生外观）
+- 关键教训（已写入）：iOS 静态 Qt 的 QML 插件链接必须走
+  qt_add_qml_module + qt_finalize_executable 官方流程——手动链插件 .a 会
+  卡在 qml_register_types_* 定义缺失（官方由 finalize 自动生成）
 - 正式分发路线（不变）：NEPacketTunnelProvider 扩展承载内核 + App Groups
   共享配置 + NetworkExtension entitlement + TestFlight
 

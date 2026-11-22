@@ -155,7 +155,7 @@ Pane
                         {
                             width: parent.width
                             height: 2
-                            color: checked ? (Material.theme === Material.Dark ? "#64b5f6" : "#1d99f3")
+                            color: checked ? (Qt.styleHints.colorScheme === Qt.Dark ? "#64b5f6" : "#1d99f3")
                                            : "transparent"
                         }
                     }
@@ -212,7 +212,7 @@ Pane
                     Label
                     {
                         font.pixelSize: 12
-                        color: Material.theme === Material.Dark ? "#64b5f6" : "#1d99f3"
+                        color: Qt.styleHints.colorScheme === Qt.Dark ? "#64b5f6" : "#1d99f3"
                         text: qsTr("%1 nodes").arg(model.groupCount)
                     }
                 }

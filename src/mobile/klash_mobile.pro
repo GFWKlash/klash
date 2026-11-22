@@ -45,5 +45,8 @@ android {
 }
 
 ios {
-    LIBS += $$PWD/../../clash/clash-ios-sim-arm64.a
+    isEmpty(CLASH_IOS_SIM_ARCH) {
+        CLASH_IOS_SIM_ARCH = arm64
+    }
+    LIBS += -L$$PWD/../../clash -lclash-ios-sim-$$CLASH_IOS_SIM_ARCH
 }

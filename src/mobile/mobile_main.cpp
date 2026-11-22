@@ -92,7 +92,7 @@ int main(int argc, char *argv[])
     qmlRegisterType<ConnectionsModel>(KLASH_URI, 1, 0, "ConnectionsModel");
     qmlRegisterType<RulesModel>(KLASH_URI, 1, 0, "RulesModel");
 
-    engine.load(QUrl(QStringLiteral("qrc:/mobile/MobileMain.qml")));
+    engine.load(QUrl(QStringLiteral("qrc:/org/maui/klash/mobile/MobileMain.qml")));
     if (engine.rootObjects().isEmpty()) {
         qWarning() << "failed to load MobileMain.qml";
         return 1;

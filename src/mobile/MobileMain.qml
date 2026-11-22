@@ -18,7 +18,7 @@ ApplicationWindow
     width: 390
     height: 844
     title: qsTr("Klash")
-    color: Material.theme === Material.Dark ? "#121212" : "#f5f6f8"
+    color: Qt.styleHints.colorScheme === Qt.Dark ? "#121212" : "#f5f6f8"
 
     // Mobile navigation: bottom tabs (thumb reach), no hover-dependent UI
     footer: TabBar
