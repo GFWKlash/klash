@@ -1,0 +1,61 @@
+name: Build
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  linux:
+    name: Linux build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build extra-cmake-modules qt6-base-dev \
+            qt6-declarative-dev qt6-multimedia-dev qt6-svg-dev \
+            libkf6kirigami-dev libkf6coreaddons-dev libkf6i18n-dev \
+            libkf6config-dev libkf6notifications-dev libmauikit-dev \
+            golang-go python3
+
+      - name: Build the core archive
+        working-directory: clash
+        run: python3 build_clash.py
+
+      - name: Configure
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build -j
+
+  macos:
+    name: macOS build
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          brew install cmake ninja extra-cmake-modules qt
+          ./tools/setup_macos_deps.sh "$HOME/.local/kde6"
+
+      - name: Build the core archive
+        working-directory: clash
+        run: python3 build_clash.py
+
+      - name: Configure
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_PREFIX_PATH="$HOME/.local/kde6;$(brew --prefix)" \
+          -DKLASH_QML_IMPORT_DIR="$HOME/.local/kde6/lib/qml"
+
+      - name: Build
+        run: cmake --build build -j
+
+      - name: Smoke test
+        run: |
+          rm -rf /tmp/klash-smoke-home
+          ./tests/smoke/run_smoke.sh

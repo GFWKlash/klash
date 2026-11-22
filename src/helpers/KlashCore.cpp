@@ -16,6 +16,9 @@
 #include <cstdlib>
 
 #include "clash.h"
+#include "SystemProxyHelper.h"
+#include "MacOSDesktopProxyHelper.h"
+#include "UnixDesktopProxyHelper.h"
 
 namespace
 {
@@ -58,6 +61,13 @@ KlashCore::KlashCore(QObject *parent)
 {
     QSettings settings;
     m_startCoreAtLaunch = settings.value(QStringLiteral("gui/startCoreAtLaunch"), true).toBool();
+    m_systemProxyFollowsCore = settings.value(QStringLiteral("gui/systemProxyFollowsCore"), false).toBool();
+
+#if defined(Q_OS_MAC)
+    m_systemProxyHelper = new MacOSDesktopProxyHelper();
+#elif defined(Q_OS_UNIX) && !defined(Q_OS_ANDROID)
+    m_systemProxyHelper = new UnixDesktopProxyHelper();
+#endif
 
     char *version = getClashVersion();
     m_coreVersion = QString::fromUtf8(version);
@@ -68,6 +78,10 @@ KlashCore::KlashCore(QObject *parent)
     free(configPath);
 
     connect(&m_trafficTimer, &QTimer::timeout, this, &KlashCore::updateTraffic);
+
+    // System proxy follows the core lifecycle when enabled
+    connect(this, &KlashCore::coreStarted, this, [this]() { applySystemProxyForState(); });
+    connect(this, &KlashCore::coreStopped, this, [this]() { applySystemProxyForState(); });
 }
 
 KlashCore *KlashCore::instance()
@@ -445,6 +459,73 @@ void KlashCore::setLogLevel(int level)
     int32_t value = static_cast<int32_t>(level);
     setConfigLogLevel(&value);
     Q_EMIT coreSettingsChanged();
+}
+
+bool KlashCore::systemProxyFollowsCore() const
+{
+    return m_systemProxyFollowsCore;
+}
+
+bool KlashCore::systemProxyActive() const
+{
+    return m_systemProxyActive;
+}
+
+void KlashCore::setSystemProxyFollowsCore(bool follows)
+{
+    if (m_systemProxyFollowsCore == follows) {
+        return;
+    }
+    m_systemProxyFollowsCore = follows;
+
+    QSettings settings;
+    settings.setValue(QStringLiteral("gui/systemProxyFollowsCore"), follows);
+
+    if (m_systemProxyHelper) {
+        // Follow the current core state right away
+        applySystemProxyForState();
+    }
+
+    Q_EMIT systemProxyFollowsCoreChanged();
+}
+
+bool KlashCore::applySystemProxy()
+{
+    if (!m_systemProxyHelper) {
+        return false;
+    }
+    const int port = m_mixedPort > 0 ? m_mixedPort : 7890;
+    const bool ok = m_systemProxyHelper->startSystemProxy(port);
+    if (m_systemProxyActive != ok) {
+        m_systemProxyActive = ok;
+        Q_EMIT systemProxyActiveChanged();
+    }
+    return ok;
+}
+
+bool KlashCore::clearSystemProxy()
+{
+    if (!m_systemProxyHelper) {
+        return false;
+    }
+    const bool ok = m_systemProxyHelper->stopSystemProxy();
+    if (m_systemProxyActive) {
+        m_systemProxyActive = false;
+        Q_EMIT systemProxyActiveChanged();
+    }
+    return ok;
+}
+
+void KlashCore::applySystemProxyForState()
+{
+    if (!m_systemProxyHelper) {
+        return;
+    }
+    if (m_coreRunning && m_systemProxyFollowsCore) {
+        applySystemProxy();
+    } else if (m_systemProxyActive) {
+        clearSystemProxy();
+    }
 }
 
 QString KlashCore::getConfigsJson() const

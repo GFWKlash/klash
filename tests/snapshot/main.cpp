@@ -110,6 +110,16 @@ int main(int argc, char *argv[])
     if (argc > 5) {
         window->setProperty("initialDataTab", QString::fromLocal8Bit(argv[5]).toInt());
     }
+    // E2E helper: apply the OS proxy settings once the core is up
+    if (qgetenv("KLASH_SNAPSHOT_PROXY") == "1") {
+        QTimer::singleShot(3500, []() {
+            ProfileController::instance(); // ensure singletons exist
+            const bool ok = KlashCore::instance()->applySystemProxy();
+            qDebug() << "[snapshot] applySystemProxy:" << ok
+                     << "mixedPort:" << KlashCore::instance()->mixedPort();
+        });
+    }
+
     if (page > 0) {
         // Optional group name drills into the proxies page member list
         const QString group = argc > 4 ? QString::fromLocal8Bit(argv[4]) : QString();

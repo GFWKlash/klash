@@ -1,12 +1,18 @@
 #ifndef SYSTEM_PROXY_HELPER_H
 #define SYSTEM_PROXY_HELPER_H
 
-/* Abstract class for system proxy helper */
-class SystemProxyHelper {
+/* Abstract interface for the system-wide proxy configuration */
+class SystemProxyHelper
+{
 public:
-    virtual void startSystemProxy() = 0;
-    virtual void stopSystemProxy() = 0;
-    virtual void resetSystemProxy() = 0;
+    virtual ~SystemProxyHelper() = default;
+
+    // Point the OS proxy settings at 127.0.0.1:port
+    virtual bool startSystemProxy(int port) = 0;
+    // Turn the OS proxy settings off
+    virtual bool stopSystemProxy() = 0;
+    // Restore whatever was configured before startSystemProxy
+    virtual bool resetSystemProxy() = 0;
 };
 
 #endif

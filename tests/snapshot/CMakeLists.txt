@@ -3,6 +3,8 @@ set(SNAPSHOT_SRCS
     main.cpp
     ${CMAKE_SOURCE_DIR}/src/helpers/KlashCore.cpp
     ${CMAKE_SOURCE_DIR}/src/helpers/ProfileController.cpp
+    ${CMAKE_SOURCE_DIR}/src/helpers/MacOSDesktopProxyHelper.cpp
+    ${CMAKE_SOURCE_DIR}/src/helpers/UnixDesktopProxyHelper.cpp
     ${CMAKE_SOURCE_DIR}/src/models/ProxiesModel.cpp
     ${CMAKE_SOURCE_DIR}/src/models/ProxyGroupModel.cpp
     ${CMAKE_SOURCE_DIR}/src/models/ConnectionsModel.cpp

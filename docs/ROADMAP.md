@@ -7,19 +7,19 @@
 
 ## 里程碑总览
 
-| 阶段 | 里程碑 | 内容 | 验证平台 |
-|---|---|---|---|
-| 一 | **M1** mihomo 内核迁移 | Go 层重写 + 新增写操作导出 | headless 冒烟测试 |
-| 一 | **M0** Qt6/KF6/MauiKit4 现代化 | CMake + QML import 迁移 | macOS + Linux |
-| 二 | **M2** 数据层 + 内核真正启动 + Home 页 | ClashCoreHelper/模型/QML 绑定 | macOS + Linux |
-| 二 | **M3** 代理页：节点选择 + 延迟测试 | **MVP 完成：最小可用客户端** | macOS + Linux |
-| 三 | **M4** 设置页 + 配置热更新 | 全部 config setter 接 UI | macOS + Linux |
-| 三 | **M5** 订阅/配置文件管理 | URL 导入、热切换、托盘快捷切换 | macOS + Linux |
-| 三 | **M6** 日志页 + 连接页 + 规则页 | 查看/过滤/关闭连接 | macOS + Linux |
-| 四 | **M7** 系统代理 + 打包分发 | macOS/Linux helper、desktop/metainfo/图标、CI | macOS + Linux |
-| 四 | **M8** Android | VpnService + TUN + gradle 模板 | Android |
-| 四 | **M9** iOS | NEPacketTunnelProvider + gomobile framework | iOS |
-| 五 | **M10** 远期 | providers UI、geodata/sniffer 管理、Flatpak 等 | — |
+| 阶段 | 里程碑 | 内容 | 验证平台 | 状态 |
+|---|---|---|---|---|
+| 一 | **M1** mihomo 内核迁移 | Go 层重写 + 新增写操作导出 | headless 冒烟测试 | ✅ 03c6f9f |
+| 一 | **M0** Qt6/KF6/MauiKit4 现代化 | CMake + QML import 迁移 | macOS + Linux | ✅ 3b59297 |
+| 二 | **M2** 数据层 + 内核真正启动 + Home 页 | ClashCoreHelper/模型/QML 绑定 | macOS + Linux | ✅ 9bd3e8b |
+| 二 | **M3** 代理页：节点选择 + 延迟测试 | **MVP 完成：最小可用客户端** | macOS + Linux | ✅ 6f936f7 |
+| 三 | **M4** 设置页 + 配置热更新 | 全部 config setter 接 UI | macOS + Linux | ✅ fba1609 |
+| 三 | **M5** 订阅/配置文件管理 | URL 导入、热切换、托盘快捷切换 | macOS + Linux | ✅ 0b2e951 |
+| 三 | **M6** 日志页 + 连接页 + 规则页 | 查看/过滤/关闭连接 | macOS + Linux | ✅ 4610200 |
+| 四 | **M7** 系统代理 + 打包分发 | macOS/Linux helper、desktop/metainfo/图标、CI | macOS + Linux | ✅ 本提交 |
+| 四 | **M8** Android | VpnService + TUN + gradle 模板 | Android | 🔧 预备（docs/MOBILE.md，需 SDK 工具链） |
+| 四 | **M9** iOS | NEPacketTunnelProvider + gomobile framework | iOS | 🔧 预备（docs/MOBILE.md，需 Xcode 签名） |
+| 五 | **M10** 远期 | providers UI、geodata/sniffer 管理、Flatpak 等 | — | 📋 方向级保留 |
 
 M1 与 M0 相互独立可并行；M2 依赖两者。
 

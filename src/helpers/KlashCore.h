@@ -10,6 +10,8 @@
 #include <QSettings>
 #include <QTimer>
 
+class SystemProxyHelper;
+
 class KlashCore : public QObject
 {
     Q_OBJECT
@@ -30,6 +32,9 @@ class KlashCore : public QObject
     // mihomo log levels: Debug=0, Info=1, Warning=2, Error=3, Silent=4
     Q_PROPERTY(int logLevel READ logLevel WRITE setLogLevel NOTIFY coreSettingsChanged)
     Q_PROPERTY(bool startCoreAtLaunch READ startCoreAtLaunch WRITE setStartCoreAtLaunch NOTIFY startCoreAtLaunchChanged)
+    // When set the OS proxy settings follow the core lifecycle
+    Q_PROPERTY(bool systemProxyFollowsCore READ systemProxyFollowsCore WRITE setSystemProxyFollowsCore NOTIFY systemProxyFollowsCoreChanged)
+    Q_PROPERTY(bool systemProxyActive READ systemProxyActive NOTIFY systemProxyActiveChanged)
     Q_PROPERTY(QString externalController READ externalController NOTIFY externalControllerChanged)
     Q_PROPERTY(qint64 realtimeUp READ realtimeUp NOTIFY realtimeTrafficChanged)
     Q_PROPERTY(qint64 realtimeDown READ realtimeDown NOTIFY realtimeTrafficChanged)
@@ -56,6 +61,9 @@ public:
     int logLevel() const;
     bool startCoreAtLaunch() const;
     void setStartCoreAtLaunch(bool enabled);
+    bool systemProxyFollowsCore() const;
+    void setSystemProxyFollowsCore(bool follows);
+    bool systemProxyActive() const;
     QString externalController() const;
     QString secret() const;
     qint64 realtimeUp() const;
@@ -80,6 +88,10 @@ public:
     // Async parallel delay test of a whole proxy group
     Q_INVOKABLE void testGroup(const QString &group);
 
+    // Apply / clear the OS-wide proxy settings
+    Q_INVOKABLE bool applySystemProxy();
+    Q_INVOKABLE bool clearSystemProxy();
+
     void setHttpPort(int port);
     void setSocksPort(int port);
     void setRedirPort(int port);
@@ -96,6 +108,8 @@ signals:
     void portsChanged();
     void coreSettingsChanged();
     void startCoreAtLaunchChanged();
+    void systemProxyFollowsCoreChanged();
+    void systemProxyActiveChanged();
     void externalControllerChanged();
     void realtimeTrafficChanged();
     void totalTrafficChanged();
@@ -116,8 +130,12 @@ private:
     void readModeFromCore();
     void readPortsFromCore();
     void updateTraffic();
+    void applySystemProxyForState();
 
     QTimer m_trafficTimer;
+    SystemProxyHelper *m_systemProxyHelper = nullptr;
+    bool m_systemProxyFollowsCore = false;
+    bool m_systemProxyActive = false;
 
     bool m_coreRunning = false;
     bool m_coreStarting = false;

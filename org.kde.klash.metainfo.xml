@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.kde.klash</id>
+  <name>Klash</name>
+  <summary>A Clash frontend using the mihomo core</summary>
+  <metadata_license>FSFAP</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <description>
+    <p>
+      Klash is a graphical client for the mihomo (Clash.Meta) proxy core,
+      embedded in the application. It supports subscription management,
+      proxy group selection, delay testing, live traffic monitoring,
+      connection handling and system-wide proxy configuration.
+    </p>
+  </description>
+  <launchable type="desktop-id">org.kde.klash.desktop</launchable>
+  <url type="homepage">https://github.com/GFWKlash/klash</url>
+  <url type="bugtracker">https://github.com/GFWKlash/klash/issues</url>
+  <developer_name>GFWK</developer_name>
+  <provides>
+    <binary>klash</binary>
+  </provides>
+  <releases>
+    <release version="0.0.1" date="2026-11-22">
+      <description>
+        <p>First Qt6/MauiKit 4 release with the mihomo core embedded.</p>
+      </description>
+    </release>
+  </releases>
+  <content_rating type="oars-1.1"/>
+</component>

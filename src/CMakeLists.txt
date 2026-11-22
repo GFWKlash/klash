@@ -7,6 +7,8 @@ set(klash_SRCS
     main.cpp
     helpers/KlashCore.cpp
     helpers/ProfileController.cpp
+    helpers/MacOSDesktopProxyHelper.cpp
+    helpers/UnixDesktopProxyHelper.cpp
     models/ProxiesModel.cpp
     models/ProxyGroupModel.cpp
     models/ConnectionsModel.cpp

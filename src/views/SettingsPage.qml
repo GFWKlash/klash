@@ -190,6 +190,16 @@ Maui.Page
 
                 SettingRow
                 {
+                    label: i18n("Set the system proxy while the core runs")
+                    Switch
+                    {
+                        checked: Klash.KlashCore.systemProxyFollowsCore
+                        onToggled: Klash.KlashCore.systemProxyFollowsCore = checked
+                    }
+                }
+
+                SettingRow
+                {
                     label: i18n("Start the core at launch")
                     Switch
                     {
