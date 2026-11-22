@@ -1,0 +1,9 @@
+<RCC>
+    <qresource prefix="/mobile/">
+        <file>MobileMain.qml</file>
+        <file>MobileHome.qml</file>
+        <file>MobileProxies.qml</file>
+        <file>MobileProfiles.qml</file>
+        <file>MobileLogs.qml</file>
+    </qresource>
+</RCC>

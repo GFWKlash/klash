@@ -49,6 +49,10 @@ target_include_directories(${PROJECT_NAME} PUBLIC
     helpers
     models)
 
+if(NOT ANDROID)
+    add_subdirectory(mobile EXCLUDE_FROM_ALL)
+endif()
+
 target_compile_definitions(${PROJECT_NAME}
     PRIVATE $<$<OR:$<CONFIG:Debug>,$<CONFIG:RelWithDebInfo>>:QT_QML_DEBUG>)
 

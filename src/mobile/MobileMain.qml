@@ -1,0 +1,56 @@
+/*
+ * Copyright 2021 GFWK <gofuwako@gmail.com>
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+import org.maui.klash 1.0 as Klash
+
+ApplicationWindow
+{
+    id: root
+
+    visible: true
+    width: 390
+    height: 844
+    title: qsTr("Klash")
+    color: Material.theme === Material.Dark ? "#121212" : "#f5f6f8"
+
+    // Mobile navigation: bottom tabs (thumb reach), no hover-dependent UI
+    footer: TabBar
+    {
+        id: _tabBar
+
+        Repeater
+        {
+            model: [
+                { label: qsTr("Home"), icon: "home" },
+                { label: qsTr("Proxies"), icon: "network" },
+                { label: qsTr("Profiles"), icon: "description" },
+                { label: qsTr("Logs"), icon: "text_snippet" }
+            ]
+
+            TabButton
+            {
+                required property var modelData
+                width: implicitWidth
+                text: modelData.label
+            }
+        }
+    }
+
+    StackLayout
+    {
+        anchors.fill: parent
+        currentIndex: _tabBar.currentIndex
+
+        MobileHome {}
+        MobileProxies {}
+        MobileProfiles {}
+        MobileLogs {}
+    }
+}

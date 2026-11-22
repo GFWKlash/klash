@@ -9,16 +9,29 @@ Klash 的内嵌内核架构（Go cgo c-archive）对移动端同样成立；Qt6/
 - CMake 已有 `ANDROID` 分支（arm64-v8a、QuickControls2、CLASH 链接）
 - UI 使用 MauiKit 4 / QtQuick.Controls，理论上可移植
 
-## M8 — Android
+## M8 — Android ✅（模拟器验收完成）
 
-**工具链要求**：Qt for Android（qt6 + android arm64 kit）、Android SDK/NDK、
-JDK 17。这些不在本开发机范围内，需在 CI 或专用构建机上执行。
+**状态**：APK 构建成功并在 Medium_Phone_API_36.0 模拟器上运行验证，内嵌
+mihomo 内核在 Android 上工作正常（截图 docs/screenshots/08-android-*.png）。
 
-已完成：
-- `android_files/version.gradle.in`（CMake 生成模板，顶层 CMakeLists 在
-  ANDROID 分支引用）
-- 顶层 CMakeLists 的 ANDROID 分支已升级 Qt6（QuickControls2，去掉已移除的
-  QtAndroidExtras）
+实现：
+- `clash/build_clash.py --android arm64`：NDK clang 交叉编译 Go 核心
+  （`-buildmode=c-shared` → libclash-android-arm64.so，android/arm64 已不支持
+  c-archive）
+- `src/mobile/`：**纯 Qt Quick Controls 移动 UI**（Material 样式、底部 TabBar
+  导航、底部弹层选节点），不依赖 MauiKit/KF6 —— 移动端只需 Qt kit + Go 核心
+- `src/mobile/klash_mobile.pro`：qmake 构建（Qt Android kit 的 qmake + NDK）
+  → androiddeployqt → APK；Go .so 经 ANDROID_EXTRA_LIBS 打包
+- 模拟器：adb install + QtActivity 启动 + adb screencap 验证
+
+构建命令：
+```
+cd clash && python3 build_clash.py --android arm64
+mkdir -p build-android-arm64 && cd build-android-arm64
+export ANDROID_SDK_ROOT=~/Library/Android/sdk
+export ANDROID_NDK_ROOT=~/Library/Android/sdk/ndk/28.2.13676358
+~/Qt-mobile/6.10.2/android_arm64_v8a/bin/qmake ../src/mobile/klash_mobile.pro
+make && make apk
 
 剩余步骤：
 1. `main.cpp` Android 分支：`QNativeInterface::QAndroidApplication` 替代
@@ -29,19 +42,23 @@ JDK 17。这些不在本开发机范围内，需在 CI 或专用构建机上执�
    目标（`build_clash.py` 扩展参数化 GOOS/GOARCH）
 4. gradle 工程接入 Qt6 的 android 部署（qt_add_executable 自带）
 
-## M9 — iOS
+## M9 — iOS 🔶（模拟器应用构建完成；运行截图受 CoreSimulator 服务僵死阻塞）
 
-**工具链要求**：Xcode + iOS 签名/证书。本机有 Xcode 但无 iOS 签名配置，
-且 Qt6 for iOS 需专用 kit 构建——无法在本环境完成验证。
+**状态**：iOS 模拟器 .app 构建编译链接成功（x86_64 模拟器 slice）；
+simctl 部署/启动/截图被本机 CoreSimulator 服务僵死阻塞（`simctl list` 亦
+挂起，机器级环境问题），设备/签名验证需在正常环境执行。
 
-已确认的技术路线（先例：ProjectClash/Clash）：
-1. mihomo 以 `GOOS=ios GOARCH=arm64 -buildmode=c-archive` 编译进
-   **NEPacketTunnelProvider** 扩展（packet tunnel 扩展是唯一能接管系统流量的
-   合法途径），主 App 与扩展通过 App Groups 共享配置
-2. UI 主 App：Qt6 for iOS 构建 QML；MauiKit 4 在 iOS 属实验性，不可用时
-   降级为纯 QQC2 样式（ROADMAP 既有决策）
-3. gomobile bind 可选——c-archive 直接链入扩展已足够
-4. NetworkExtension entitlement、TestFlight 分发
+实现：
+- `clash/build_clash.py --ios-sim x86_64`：iOS 模拟器 Go 核心
+  （c-archive，符号已验证）；设备版 `--ios` 同样可用
+- Qt iOS kit 经 aqtinstall 安装；`src/mobile` 以
+  `-DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphonesimulator
+  -DCMAKE_OSX_ARCHITECTURES=x86_64` 交叉编译出 klash_mobile.app
+  （bundle id org.maui.klash，Info.plist 自动生成）
+- iOS 上系统代理禁用（QProcess/系统代理 API 均不可用，KlashCore 按平台条件
+  编译），UI 降级为 iOS style（后续启用）
+- 正式分发路线（不变）：NEPacketTunnelProvider 扩展承载内核 + App Groups
+  共享配置 + NetworkExtension entitlement + TestFlight
 
 ## M10 — 远期方向（ROADMAP 原文保留）
 

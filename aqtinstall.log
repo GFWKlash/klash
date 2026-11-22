@@ -1,0 +1,119 @@
+2026-11-22 01:26:41,012 - aqt.main - INFO - installer 8462623104 aqtinstall(aqt) v3.3.0 on Python 3.15.2 [CPython Clang 21.0.0 (clang-2100.3.34.2)]
+2026-11-22 01:26:49,683 - aqt.main - INFO - installer 8462623104 aqtinstall(aqt) v3.3.0 on Python 3.15.2 [CPython Clang 21.0.0 (clang-2100.3.34.2)]
+2026-11-22 01:26:49,684 - aqt.main - WARNING - installer 8462623104 You are installing the android version of Qt, which requires that the desktop version of Qt is also installed. You can install it with the following command:
+          `aqt install-qt mac desktop 6.10.2 clang_64`
+2026-11-22 01:26:49,684 - aqt.helper - DEBUG - helper 8462623104 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/all_os/android/qt6_6102/qt6_6102_arm64_v8a/Updates.xml.sha256
+2026-11-22 01:26:50,269 - aqt.helper - DEBUG - helper 8462623104 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/all_os/extensions/qtwebengine/6102/android_arm64_v8a/Updates.xml.sha256
+2026-11-22 01:26:50,532 - aqt.helper - DEBUG - helper 8462623104 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/all_os/extensions/qtwebengine/6102/android_arm64_v8a/Updates.xml.sha256
+2026-11-22 01:26:50,796 - aqt.helper - DEBUG - helper 8462623104 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/all_os/extensions/qtwebengine/6102/android_arm64_v8a/Updates.xml.sha256
+2026-11-22 01:26:51,067 - aqt.helper - DEBUG - helper 8462623104 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/all_os/extensions/qtwebengine/6102/android_arm64_v8a/Updates.xml.sha256
+2026-11-22 01:26:51,316 - aqt.helper - DEBUG - helper 8462623104 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/all_os/extensions/qtwebengine/6102/android_arm64_v8a/Updates.xml.sha256
+2026-11-22 01:26:51,601 - aqt.helper - DEBUG - helper 8462623104 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/all_os/extensions/qtpdf/6102/android_arm64_v8a/Updates.xml.sha256
+2026-11-22 01:26:51,973 - aqt.helper - DEBUG - helper 8462623104 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/all_os/extensions/qtpdf/6102/android_arm64_v8a/Updates.xml.sha256
+2026-11-22 01:26:52,650 - aqt.helper - DEBUG - helper 8462623104 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/all_os/extensions/qtpdf/6102/android_arm64_v8a/Updates.xml.sha256
+2026-11-22 01:26:52,901 - aqt.helper - DEBUG - helper 8462623104 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/all_os/extensions/qtpdf/6102/android_arm64_v8a/Updates.xml.sha256
+2026-11-22 01:26:53,134 - aqt.helper - DEBUG - helper 8462623104 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/all_os/extensions/qtpdf/6102/android_arm64_v8a/Updates.xml.sha256
+2026-11-22 01:26:54,274 - aqt.helper - DEBUG - helper 8462623104 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/all_os/android/qt6_6102/qt6_6102_arm64_v8a/qt.qt6.6102.android_arm64_v8a/6.10.2-0-202601261212qtbase-MacOS-MacOS_14-Clang-Android-Android_ANY-ARM64.7z.sha256
+2026-11-22 01:26:54,277 - aqt.helper - DEBUG - helper 8462623104 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/all_os/android/qt6_6102/qt6_6102_arm64_v8a/qt.qt6.6102.android_arm64_v8a/6.10.2-0-202601261212qtsvg-MacOS-MacOS_14-Clang-Android-Android_ANY-ARM64.7z.sha256
+2026-11-22 01:26:54,277 - aqt.helper - DEBUG - helper 8462623104 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/all_os/android/qt6_6102/qt6_6102_arm64_v8a/qt.qt6.6102.android_arm64_v8a/6.10.2-0-202601261212qtdeclarative-MacOS-MacOS_14-Clang-Android-Android_ANY-ARM64.7z.sha256
+2026-11-22 01:26:54,277 - aqt.helper - DEBUG - helper 8462623104 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/all_os/android/qt6_6102/qt6_6102_arm64_v8a/qt.qt6.6102.android_arm64_v8a/6.10.2-0-202601261212qttools-MacOS-MacOS_14-Clang-Android-Android_ANY-ARM64.7z.sha256
+2026-11-22 01:26:54,555 - aqt.helper - INFO - helper 8462623104 Downloading qtdeclarative...
+2026-11-22 01:26:54,554 - aqt.helper - INFO - helper 8462623104 Downloading qtbase...
+2026-11-22 01:26:54,556 - aqt.helper - INFO - helper 8462623104 Downloading qttools...
+2026-11-22 01:26:54,557 - aqt.helper - INFO - helper 8462623104 Downloading qtsvg...
+2026-11-22 01:26:54,557 - aqt.installer - DEBUG - installer 8462623104 Download URL: https://download.qt.io/online/qtsdkrepository/all_os/android/qt6_6102/qt6_6102_arm64_v8a/qt.qt6.6102.android_arm64_v8a/6.10.2-0-202601261212qtdeclarative-MacOS-MacOS_14-Clang-Android-Android_ANY-ARM64.7z
+2026-11-22 01:26:54,560 - aqt.installer - DEBUG - installer 8462623104 Download URL: https://download.qt.io/online/qtsdkrepository/all_os/android/qt6_6102/qt6_6102_arm64_v8a/qt.qt6.6102.android_arm64_v8a/6.10.2-0-202601261212qttools-MacOS-MacOS_14-Clang-Android-Android_ANY-ARM64.7z
+2026-11-22 01:26:54,561 - aqt.installer - DEBUG - installer 8462623104 Download URL: https://download.qt.io/online/qtsdkrepository/all_os/android/qt6_6102/qt6_6102_arm64_v8a/qt.qt6.6102.android_arm64_v8a/6.10.2-0-202601261212qtsvg-MacOS-MacOS_14-Clang-Android-Android_ANY-ARM64.7z
+2026-11-22 01:26:54,557 - aqt.installer - DEBUG - installer 8462623104 Download URL: https://download.qt.io/online/qtsdkrepository/all_os/android/qt6_6102/qt6_6102_arm64_v8a/qt.qt6.6102.android_arm64_v8a/6.10.2-0-202601261212qtbase-MacOS-MacOS_14-Clang-Android-Android_ANY-ARM64.7z
+2026-11-22 01:26:54,803 - aqt.helper - DEBUG - helper 8462623104 Asked to redirect(302) to: https://ftp.fau.de/qtproject/online/qtsdkrepository/all_os/android/qt6_6102/qt6_6102_arm64_v8a/qt.qt6.6102.android_arm64_v8a/6.10.2-0-202601261212qtdeclarative-MacOS-MacOS_14-Clang-Android-Android_ANY-ARM64.7z
+2026-11-22 01:26:54,805 - aqt.helper - INFO - helper 8462623104 Redirected: ftp.fau.de
+2026-11-22 01:26:54,812 - aqt.helper - DEBUG - helper 8462623104 Asked to redirect(302) to: https://ftp.fau.de/qtproject/online/qtsdkrepository/all_os/android/qt6_6102/qt6_6102_arm64_v8a/qt.qt6.6102.android_arm64_v8a/6.10.2-0-202601261212qtsvg-MacOS-MacOS_14-Clang-Android-Android_ANY-ARM64.7z
+2026-11-22 01:26:54,812 - aqt.helper - DEBUG - helper 8462623104 Asked to redirect(302) to: https://ftp.fau.de/qtproject/online/qtsdkrepository/all_os/android/qt6_6102/qt6_6102_arm64_v8a/qt.qt6.6102.android_arm64_v8a/6.10.2-0-202601261212qttools-MacOS-MacOS_14-Clang-Android-Android_ANY-ARM64.7z
+2026-11-22 01:26:54,812 - aqt.helper - INFO - helper 8462623104 Redirected: ftp.fau.de
+2026-11-22 01:26:54,813 - aqt.helper - INFO - helper 8462623104 Redirected: ftp.fau.de
+2026-11-22 01:26:54,836 - aqt.helper - DEBUG - helper 8462623104 Asked to redirect(302) to: https://ftp.fau.de/qtproject/online/qtsdkrepository/all_os/android/qt6_6102/qt6_6102_arm64_v8a/qt.qt6.6102.android_arm64_v8a/6.10.2-0-202601261212qtbase-MacOS-MacOS_14-Clang-Android-Android_ANY-ARM64.7z
+2026-11-22 01:26:54,837 - aqt.helper - INFO - helper 8462623104 Redirected: ftp.fau.de
+2026-11-22 01:26:55,563 - aqt.installer - INFO - installer 8462623104 Finished installation of qtsvg-MacOS-MacOS_14-Clang-Android-Android_ANY-ARM64.7z in 1.28814392
+2026-11-22 01:26:55,574 - aqt.helper - DEBUG - helper 8462623104 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/all_os/android/qt6_6102/qt6_6102_arm64_v8a/qt.qt6.6102.android_arm64_v8a/6.10.2-0-202601261212qttranslations-MacOS-MacOS_14-Clang-Android-Android_ANY-ARM64.7z.sha256
+2026-11-22 01:26:56,225 - aqt.installer - INFO - installer 8462623104 Finished installation of qttools-MacOS-MacOS_14-Clang-Android-Android_ANY-ARM64.7z in 1.94961471
+2026-11-22 01:26:56,227 - aqt.helper - INFO - helper 8462623104 Downloading qttranslations...
+2026-11-22 01:26:56,227 - aqt.installer - DEBUG - installer 8462623104 Download URL: https://download.qt.io/online/qtsdkrepository/all_os/android/qt6_6102/qt6_6102_arm64_v8a/qt.qt6.6102.android_arm64_v8a/6.10.2-0-202601261212qttranslations-MacOS-MacOS_14-Clang-Android-Android_ANY-ARM64.7z
+2026-11-22 01:26:56,548 - aqt.helper - DEBUG - helper 8462623104 Asked to redirect(302) to: https://ftp.fau.de/qtproject/online/qtsdkrepository/all_os/android/qt6_6102/qt6_6102_arm64_v8a/qt.qt6.6102.android_arm64_v8a/6.10.2-0-202601261212qttranslations-MacOS-MacOS_14-Clang-Android-Android_ANY-ARM64.7z
+2026-11-22 01:26:56,548 - aqt.helper - INFO - helper 8462623104 Redirected: ftp.fau.de
+2026-11-22 01:26:57,509 - aqt.installer - INFO - installer 8462623104 Finished installation of qttranslations-MacOS-MacOS_14-Clang-Android-Android_ANY-ARM64.7z in 1.93672029
+2026-11-22 01:26:59,481 - aqt.installer - INFO - installer 8462623104 Finished installation of qtbase-MacOS-MacOS_14-Clang-Android-Android_ANY-ARM64.7z in 5.20786929
+2026-11-22 01:27:00,343 - aqt.installer - INFO - installer 8462623104 Finished installation of qtdeclarative-MacOS-MacOS_14-Clang-Android-Android_ANY-ARM64.7z in 6.06793458
+2026-11-22 01:27:00,457 - aqt.updater - INFO - updater 8462623104 Patching /Users/inoki/Qt-mobile/6.10.2/android_arm64_v8a/bin/qmake
+2026-11-22 01:27:00,458 - aqt.updater - INFO - updater 8462623104 Patching /Users/inoki/Qt-mobile/6.10.2/android_arm64_v8a/bin/qtpaths
+2026-11-22 01:27:00,459 - aqt.updater - INFO - updater 8462623104 Patching /Users/inoki/Qt-mobile/6.10.2/android_arm64_v8a/bin/qmake6
+2026-11-22 01:27:00,459 - aqt.updater - INFO - updater 8462623104 Patching /Users/inoki/Qt-mobile/6.10.2/android_arm64_v8a/bin/qtpaths6
+2026-11-22 01:27:00,460 - aqt.updater - INFO - updater 8462623104 Patching /Users/inoki/Qt-mobile/6.10.2/android_arm64_v8a/bin/target_qt.conf
+2026-11-22 01:27:00,461 - aqt.main - INFO - installer 8462623104 Finished installation
+2026-11-22 01:27:00,461 - aqt.main - INFO - installer 8462623104 Time elapsed: 10.77829529 second
+2026-11-22 01:27:33,176 - aqt.main - INFO - installer 8462623104 aqtinstall(aqt) v3.3.0 on Python 3.15.2 [CPython Clang 21.0.0 (clang-2100.3.34.2)]
+2026-11-22 01:27:33,176 - aqt.main - WARNING - installer 8462623104 You are installing the ios version of Qt, which requires that the desktop version of Qt is also installed. You can install it with the following command:
+          `aqt install-qt mac desktop 6.10.2 clang_64`
+2026-11-22 01:27:33,176 - aqt.helper - DEBUG - helper 8462623104 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/mac_x64/ios/qt6_6102/qt6_6102/Updates.xml.sha256
+2026-11-22 01:27:33,674 - aqt.helper - DEBUG - helper 8462623104 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/mac_x64/extensions/qtwebengine/6102/ios/Updates.xml.sha256
+2026-11-22 01:27:33,914 - aqt.helper - DEBUG - helper 8462623104 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/mac_x64/extensions/qtwebengine/6102/ios/Updates.xml.sha256
+2026-11-22 01:27:34,163 - aqt.helper - DEBUG - helper 8462623104 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/mac_x64/extensions/qtwebengine/6102/ios/Updates.xml.sha256
+2026-11-22 01:27:34,408 - aqt.helper - DEBUG - helper 8462623104 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/mac_x64/extensions/qtwebengine/6102/ios/Updates.xml.sha256
+2026-11-22 01:27:34,653 - aqt.helper - DEBUG - helper 8462623104 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/mac_x64/extensions/qtwebengine/6102/ios/Updates.xml.sha256
+2026-11-22 01:27:34,917 - aqt.helper - DEBUG - helper 8462623104 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/mac_x64/extensions/qtpdf/6102/ios/Updates.xml.sha256
+2026-11-22 01:27:35,420 - aqt.archives - INFO - archives 8462623104 Found extension qtpdf
+2026-11-22 01:27:36,307 - aqt.helper - DEBUG - helper 8462623104 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/mac_x64/ios/qt6_6102/qt6_6102/qt.qt6.6102.ios/6.10.2-0-202601261210qtbase-MacOS-MacOS_14-Clang-IOS-IOS_ANY-ARM64.7z.sha256
+2026-11-22 01:27:36,307 - aqt.helper - DEBUG - helper 8462623104 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/mac_x64/ios/qt6_6102/qt6_6102/qt.qt6.6102.ios/6.10.2-0-202601261210qtdeclarative-MacOS-MacOS_14-Clang-IOS-IOS_ANY-ARM64.7z.sha256
+2026-11-22 01:27:36,307 - aqt.helper - DEBUG - helper 8462623104 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/mac_x64/ios/qt6_6102/qt6_6102/qt.qt6.6102.ios/6.10.2-0-202601261210qttools-MacOS-MacOS_14-Clang-IOS-IOS_ANY-ARM64.7z.sha256
+2026-11-22 01:27:36,313 - aqt.helper - DEBUG - helper 8462623104 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/mac_x64/ios/qt6_6102/qt6_6102/qt.qt6.6102.ios/6.10.2-0-202601261210qtsvg-MacOS-MacOS_14-Clang-IOS-IOS_ANY-ARM64.7z.sha256
+2026-11-22 01:27:36,571 - aqt.helper - INFO - helper 8462623104 Downloading qttools...
+2026-11-22 01:27:36,572 - aqt.helper - INFO - helper 8462623104 Downloading qtdeclarative...
+2026-11-22 01:27:36,572 - aqt.helper - INFO - helper 8462623104 Downloading qtbase...
+2026-11-22 01:27:36,571 - aqt.installer - DEBUG - installer 8462623104 Download URL: https://download.qt.io/online/qtsdkrepository/mac_x64/ios/qt6_6102/qt6_6102/qt.qt6.6102.ios/6.10.2-0-202601261210qttools-MacOS-MacOS_14-Clang-IOS-IOS_ANY-ARM64.7z
+2026-11-22 01:27:36,572 - aqt.installer - DEBUG - installer 8462623104 Download URL: https://download.qt.io/online/qtsdkrepository/mac_x64/ios/qt6_6102/qt6_6102/qt.qt6.6102.ios/6.10.2-0-202601261210qtdeclarative-MacOS-MacOS_14-Clang-IOS-IOS_ANY-ARM64.7z
+2026-11-22 01:27:36,572 - aqt.installer - DEBUG - installer 8462623104 Download URL: https://download.qt.io/online/qtsdkrepository/mac_x64/ios/qt6_6102/qt6_6102/qt.qt6.6102.ios/6.10.2-0-202601261210qtbase-MacOS-MacOS_14-Clang-IOS-IOS_ANY-ARM64.7z
+2026-11-22 01:27:36,579 - aqt.helper - INFO - helper 8462623104 Downloading qtsvg...
+2026-11-22 01:27:36,579 - aqt.installer - DEBUG - installer 8462623104 Download URL: https://download.qt.io/online/qtsdkrepository/mac_x64/ios/qt6_6102/qt6_6102/qt.qt6.6102.ios/6.10.2-0-202601261210qtsvg-MacOS-MacOS_14-Clang-IOS-IOS_ANY-ARM64.7z
+2026-11-22 01:27:36,882 - aqt.helper - DEBUG - helper 8462623104 Asked to redirect(302) to: https://ftp.fau.de/qtproject/online/qtsdkrepository/mac_x64/ios/qt6_6102/qt6_6102/qt.qt6.6102.ios/6.10.2-0-202601261210qtdeclarative-MacOS-MacOS_14-Clang-IOS-IOS_ANY-ARM64.7z
+2026-11-22 01:27:36,882 - aqt.helper - DEBUG - helper 8462623104 Asked to redirect(302) to: https://ftp.fau.de/qtproject/online/qtsdkrepository/mac_x64/ios/qt6_6102/qt6_6102/qt.qt6.6102.ios/6.10.2-0-202601261210qtbase-MacOS-MacOS_14-Clang-IOS-IOS_ANY-ARM64.7z
+2026-11-22 01:27:36,882 - aqt.helper - DEBUG - helper 8462623104 Asked to redirect(302) to: https://ftp.fau.de/qtproject/online/qtsdkrepository/mac_x64/ios/qt6_6102/qt6_6102/qt.qt6.6102.ios/6.10.2-0-202601261210qttools-MacOS-MacOS_14-Clang-IOS-IOS_ANY-ARM64.7z
+2026-11-22 01:27:36,883 - aqt.helper - DEBUG - helper 8462623104 Asked to redirect(302) to: https://ftp.fau.de/qtproject/online/qtsdkrepository/mac_x64/ios/qt6_6102/qt6_6102/qt.qt6.6102.ios/6.10.2-0-202601261210qtsvg-MacOS-MacOS_14-Clang-IOS-IOS_ANY-ARM64.7z
+2026-11-22 01:27:36,883 - aqt.helper - INFO - helper 8462623104 Redirected: ftp.fau.de
+2026-11-22 01:27:36,883 - aqt.helper - INFO - helper 8462623104 Redirected: ftp.fau.de
+2026-11-22 01:27:36,883 - aqt.helper - INFO - helper 8462623104 Redirected: ftp.fau.de
+2026-11-22 01:27:36,883 - aqt.helper - INFO - helper 8462623104 Redirected: ftp.fau.de
+2026-11-22 01:27:39,619 - aqt.installer - INFO - installer 8462623104 Finished installation of qtsvg-MacOS-MacOS_14-Clang-IOS-IOS_ANY-ARM64.7z in 3.30846513
+2026-11-22 01:27:39,627 - aqt.helper - DEBUG - helper 8462623104 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/mac_x64/ios/qt6_6102/qt6_6102/qt.qt6.6102.ios/6.10.2-0-202601261210qttranslations-MacOS-MacOS_14-Clang-IOS-IOS_ANY-ARM64.7z.sha256
+2026-11-22 01:27:39,941 - aqt.helper - INFO - helper 8462623104 Downloading qttranslations...
+2026-11-22 01:27:39,942 - aqt.installer - DEBUG - installer 8462623104 Download URL: https://download.qt.io/online/qtsdkrepository/mac_x64/ios/qt6_6102/qt6_6102/qt.qt6.6102.ios/6.10.2-0-202601261210qttranslations-MacOS-MacOS_14-Clang-IOS-IOS_ANY-ARM64.7z
+2026-11-22 01:27:40,276 - aqt.helper - DEBUG - helper 8462623104 Asked to redirect(302) to: https://ftp.fau.de/qtproject/online/qtsdkrepository/mac_x64/ios/qt6_6102/qt6_6102/qt.qt6.6102.ios/6.10.2-0-202601261210qttranslations-MacOS-MacOS_14-Clang-IOS-IOS_ANY-ARM64.7z
+2026-11-22 01:27:40,276 - aqt.helper - INFO - helper 8462623104 Redirected: ftp.fau.de
+2026-11-22 01:27:41,120 - aqt.installer - INFO - installer 8462623104 Finished installation of qttranslations-MacOS-MacOS_14-Clang-IOS-IOS_ANY-ARM64.7z in 1.49360717
+2026-11-22 01:27:43,232 - aqt.installer - INFO - installer 8462623104 Finished installation of qttools-MacOS-MacOS_14-Clang-IOS-IOS_ANY-ARM64.7z in 6.92681471
+2026-11-22 01:28:38,701 - aqt.installer - INFO - installer 8462623104 Finished installation of qtbase-MacOS-MacOS_14-Clang-IOS-IOS_ANY-ARM64.7z in 62.39625350
+2026-11-22 01:29:47,300 - aqt.installer - INFO - installer 8462623104 Finished installation of qtdeclarative-MacOS-MacOS_14-Clang-IOS-IOS_ANY-ARM64.7z in 130.99640971
+2026-11-22 01:29:47,455 - aqt.updater - INFO - updater 8462623104 Patching /Users/inoki/Qt-mobile/6.10.2/ios/bin/qmake
+2026-11-22 01:29:47,456 - aqt.updater - INFO - updater 8462623104 Patching /Users/inoki/Qt-mobile/6.10.2/ios/bin/qtpaths
+2026-11-22 01:29:47,457 - aqt.updater - INFO - updater 8462623104 Patching /Users/inoki/Qt-mobile/6.10.2/ios/bin/qmake6
+2026-11-22 01:29:47,459 - aqt.updater - INFO - updater 8462623104 Patching /Users/inoki/Qt-mobile/6.10.2/ios/bin/qtpaths6
+2026-11-22 01:29:47,459 - aqt.updater - INFO - updater 8462623104 Patching /Users/inoki/Qt-mobile/6.10.2/ios/bin/target_qt.conf
+2026-11-22 01:29:47,461 - aqt.main - INFO - installer 8462623104 Finished installation
+2026-11-22 01:29:47,461 - aqt.main - INFO - installer 8462623104 Time elapsed: 134.28792804 second
+2026-11-22 01:51:22,654 - aqt.main - INFO - installer 8462623104 aqtinstall(aqt) v3.3.0 on Python 3.15.2 [CPython Clang 21.0.0 (clang-2100.3.34.2)]
+2026-11-22 01:51:23,009 - aqt.main - ERROR - installer 8462623104 'mac-arm64'
+Traceback (most recent call last):
+  File "/private/tmp/aqt-venv/lib/python3.15/site-packages/aqt/installer.py", line 203, in run
+    args.func(args)
+    ~~~~~~~~~^^^^^^
+  File "/private/tmp/aqt-venv/lib/python3.15/site-packages/aqt/installer.py", line 1033, in run_list_qt_commercial
+    installer_filename = get_qt_installer_name()
+  File "/private/tmp/aqt-venv/lib/python3.15/site-packages/aqt/helper.py", line 150, in get_qt_installer_name
+    return installer_dict[get_os_arch()]
+           ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+KeyError: 'mac-arm64'
+2026-11-22 01:51:23,021 - aqt.main - ERROR - installer 8462623104 aqtinstall(aqt) v3.3.0 on Python 3.15.2 [CPython Clang 21.0.0 (clang-2100.3.34.2)]
+Working dir: `/Users/inoki/Builds/srcs/klash`
+Arguments: `['/tmp/aqt-venv/bin/aqt', 'list-qt-official', 'mac', 'ios', '6.10.2']` Host: `uname_result(system='Darwin', node='surfer-172-29-12-29-hotspot.m3connect.de', release='25.6.0', version='Darwin Kernel Version 25.6.0: Fri Jul 31 19:17:12 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T8103', machine='arm64')`
+===========================PLEASE FILE A BUG REPORT===========================
+You have discovered a bug in aqt.
+Please file a bug report at https://github.com/miurahr/aqtinstall/issues
+Please remember to include a copy of this program's output in your report.

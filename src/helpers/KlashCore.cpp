@@ -49,9 +49,11 @@ bool ensureConfigExists(const QString &path)
     return true;
 }
 
-quint64 *upArg(qint64 *v)
+// The cgo header emits GoUint64* on some platforms and uint64_t* on
+// others; uint64_t aliases to the same type on every one of them
+uint64_t *upArg(qint64 *v)
 {
-    return reinterpret_cast<quint64 *>(v);
+    return reinterpret_cast<uint64_t *>(v);
 }
 
 } // namespace
@@ -63,11 +65,12 @@ KlashCore::KlashCore(QObject *parent)
     m_startCoreAtLaunch = settings.value(QStringLiteral("gui/startCoreAtLaunch"), true).toBool();
     m_systemProxyFollowsCore = settings.value(QStringLiteral("gui/systemProxyFollowsCore"), false).toBool();
 
-#if defined(Q_OS_MAC)
+#if defined(Q_OS_MAC) && !defined(Q_OS_IOS)
     m_systemProxyHelper = new MacOSDesktopProxyHelper();
-#elif defined(Q_OS_UNIX) && !defined(Q_OS_ANDROID)
+#elif defined(Q_OS_UNIX) && !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
     m_systemProxyHelper = new UnixDesktopProxyHelper();
 #endif
+// Android / iOS: no system-wide proxy API, the helper stays null
 
     char *version = getClashVersion();
     m_coreVersion = QString::fromUtf8(version);

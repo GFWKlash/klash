@@ -1,2 +1,7 @@
 *.a
 *.h
+libclash-android-*.so
+clash-ios-*.a
+clash-ios-*.h
+clash-ios-sim-*.a
+clash-ios-sim-*.h

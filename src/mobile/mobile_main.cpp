@@ -1,0 +1,96 @@
+/*
+ * Copyright 2021 GFWK <gofuwako@gmail.com>
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+// Mobile entry point: a pure Qt Quick Controls UI (no MauiKit/KF6) so the
+// app can be cross-compiled for Android and iOS with just Qt + the core.
+// Material style on Android, iOS style on iOS; the shared C++ backend
+// (KlashCore / Profiles / models) is reused unchanged.
+
+#include <QGuiApplication>
+#include <QImage>
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QTimer>
+#include <QQmlContext>
+#include <QtQml/QQmlEngine>
+#include <QQuickStyle>
+#include <QDir>
+#include <QStandardPaths>
+#include <QDebug>
+
+#include <cstdlib>
+
+#include "KlashCore.h"
+#include "ProfileController.h"
+#include "ProxiesModel.h"
+#include "ProxyGroupModel.h"
+#include "ConnectionsModel.h"
+#include "LogModel.h"
+#include "RulesModel.h"
+#include "KlashRedirectLog.h"
+#include "clash.h"
+
+#define KLASH_URI "org.maui.klash"
+
+int main(int argc, char *argv[])
+{
+#ifdef Q_OS_ANDROID
+    QGuiApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
+#endif
+    QGuiApplication app(argc, argv);
+
+    QGuiApplication::setOrganizationName(QStringLiteral("Maui"));
+    QGuiApplication::setApplicationName(QStringLiteral("klash"));
+
+    // Native look: Material on Android, iOS style elsewhere (iOS)
+#if defined(Q_OS_ANDROID)
+    QQuickStyle::setStyle(QStringLiteral("Material"));
+#elif defined(Q_OS_IOS)
+    QQuickStyle::setStyle(QStringLiteral("iOS"));
+#else
+    QQuickStyle::setStyle(QStringLiteral("Material")); // desktop development
+#endif
+
+    const QString coreHome = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/core";
+    QDir().mkpath(coreHome);
+    setClashHomeDir(coreHome.toUtf8().data());
+    initClashCore();
+
+    // Core log -> the in-app log model
+    KlashRedirectLog logRedirector;
+    logRedirector.enableRedirect();
+
+    QQmlApplicationEngine engine;
+    qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "KlashCore", KlashCore::instance());
+    qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "Profiles", ProfileController::instance());
+    qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "Logs", LogModel::instance());
+    qmlRegisterType<ProxiesModel>(KLASH_URI, 1, 0, "ProxiesModel");
+    qmlRegisterType<ProxyGroupModel>(KLASH_URI, 1, 0, "ProxyGroupModel");
+    qmlRegisterType<ConnectionsModel>(KLASH_URI, 1, 0, "ConnectionsModel");
+    qmlRegisterType<RulesModel>(KLASH_URI, 1, 0, "RulesModel");
+
+    engine.load(QUrl(QStringLiteral("qrc:/mobile/MobileMain.qml")));
+    if (engine.rootObjects().isEmpty()) {
+        qWarning() << "failed to load MobileMain.qml";
+        return 1;
+    }
+
+    KlashCore::instance()->startCore();
+
+    // Snapshot hook: KLASH_SNAPSHOT=<png path> grabs the window and exits
+    const QByteArray snapshotPath = qgetenv("KLASH_SNAPSHOT");
+    if (!snapshotPath.isEmpty()) {
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QTimer::singleShot(4000, [window, snapshotPath]() {
+            const QImage image = window->grabWindow();
+            image.save(QString::fromLocal8Bit(snapshotPath));
+            qDebug() << "mobile snapshot saved:" << snapshotPath;
+            QCoreApplication::exit(0);
+        });
+    }
+
+    return app.exec();
+}
