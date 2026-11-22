@@ -26,6 +26,8 @@ class StringSortFilterProxyModel : public QSortFilterProxyModel
     Q_PROPERTY(bool ascendingSort READ ascendingSort WRITE setAscendingSort NOTIFY ascendingSortChanged)
     // Keep rows without a usable delay value out of the sort order
     Q_PROPERTY(bool unknownDelaySinksLast READ unknownDelaySinksLast WRITE setUnknownDelaySinksLast NOTIFY unknownDelaySinksLastChanged)
+    // Visible (filtered + sorted) row count
+    Q_PROPERTY(int count READ count NOTIFY countChanged)
 
 public:
     explicit StringSortFilterProxyModel(QObject *parent = nullptr);
@@ -40,6 +42,7 @@ public:
     void setAscendingSort(bool ascending);
     bool unknownDelaySinksLast() const;
     void setUnknownDelaySinksLast(bool sink);
+    int count() const;
 
     void setSourceModel(QAbstractItemModel *sourceModel) override;
 
@@ -49,6 +52,7 @@ signals:
     void sortRoleNameChanged();
     void ascendingSortChanged();
     void unknownDelaySinksLastChanged();
+    void countChanged();
 
 protected:
     bool filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const override;

@@ -43,13 +43,33 @@ Maui.Page
         }
     }
 
-    headBar.rightContent: ToolButton
-    {
-        visible: _tabBar.currentIndex === 1 // logs
-        icon.name: "edit-clear-all"
-        text: i18n("Clear")
-        onClicked: Klash.Logs.clear()
-    }
+    headBar.rightContent: [
+        ToolButton
+        {
+            visible: _tabBar.currentIndex === 1 // logs
+            icon.name: "edit-copy"
+            text: i18n("Copy all")
+            enabled: Klash.Logs.count > 0
+            onClicked:
+            {
+                if (Klash.Logs.copyAll())
+                    root.notify(i18n("Log copied to the clipboard"))
+            }
+        },
+
+        ToolButton
+        {
+            visible: _tabBar.currentIndex === 1 // logs
+            icon.name: "edit-clear-all"
+            text: i18n("Clear")
+            enabled: Klash.Logs.count > 0
+            onClicked:
+            {
+                Klash.Logs.clear()
+                root.notify(i18n("Log cleared"))
+            }
+        }
+    ]
 
     Klash.ConnectionsModel
     {
@@ -57,10 +77,30 @@ Maui.Page
         polling: _tabBar.currentIndex === 0
     }
 
+    // Search over connections (docs/UX.md §3.5): host, rule and chain text
+    Klash.SortFilterProxyModel
+    {
+        id: _connProxy
+
+        sourceModel: _connectionsModel
+        filterRoleNames: ["host", "rule", "chains"]
+        filterString: _connSearch.text
+    }
+
     Klash.RulesModel
     {
         id: _rulesModel
         Component.onCompleted: refresh()
+    }
+
+    // Search over rules: payload and type
+    Klash.SortFilterProxyModel
+    {
+        id: _rulesProxy
+
+        sourceModel: _rulesModel
+        filterRoleNames: ["payload", "type"]
+        filterString: _rulesSearch.text
     }
 
     Connections
@@ -97,183 +137,297 @@ Maui.Page
             // ---- Connections ----
             Item
             {
-                EmptyState
-                {
-                    anchors.centerIn: parent
-                    visible: _connectionsModel.count === 0
-                    title: i18n("No active connections")
-                    description: i18n("Connections routed through the core show up here in real time.")
-                }
-
-                Maui.ListBrowser
+                ColumnLayout
                 {
                     anchors.fill: parent
-                    visible: _connectionsModel.count > 0
-                    flickable.header: Column
-                {
-                    width: parent.width
-                    topPadding: Maui.Style.space.medium
-
-                    Label
-                    {
-                        x: Maui.Style.space.big
-                        opacity: 0.7
-                        text: i18n("%1 active connections").arg(_connectionsModel.count)
-                    }
-                }
-
-                model: _connectionsModel
-
-                delegate: Item
-                {
-                    required property var model
-                    required property int index
-
-                    width: ListView.view.width
-                    implicitHeight: _connRow.implicitHeight + Maui.Style.space.medium
-
-                    Rectangle
-                    {
-                        anchors.fill: parent
-                        color: index % 2 === 0 ? "transparent" : control.Maui.Theme.alternateBackgroundColor
-                    }
+                    spacing: 0
 
                     RowLayout
                     {
-                        id: _connRow
-                        anchors.fill: parent
-                        anchors.margins: Maui.Style.space.small
-
-                        ColumnLayout
-                        {
-                            Layout.fillWidth: true
-                            spacing: 2
-
-                            Label { text: model.host + "  ·  " + model.network.toUpperCase() }
-                            Label
-                            {
-                                opacity: 0.7
-                                elide: Text.ElideMiddle
-                                Layout.fillWidth: true
-                                text: model.chains + (model.rule.length > 0 ? "  ·  " + model.rule : "")
-                            }
-                        }
+                        Layout.fillWidth: true
+                        Layout.leftMargin: Maui.Style.space.big
+                        Layout.topMargin: Maui.Style.space.medium
+                        Layout.rightMargin: Maui.Style.space.big
 
                         Label
                         {
                             opacity: 0.7
-                            horizontalAlignment: Text.AlignRight
-                            text: "↑ " + Klash.KlashTheme.formatBytes(model.upload) + "\n↓ " + Klash.KlashTheme.formatBytes(model.download)
+                            text: i18n("%1 active connections").arg(_connProxy.count)
                         }
 
-                        ToolButton
+                        Item { Layout.fillWidth: true }
+
+                        Maui.SearchField
                         {
-                            icon.name: "dialog-close"
-                            onClicked: _connectionsModel.closeConnection(model.id)
+                            id: _connSearch
+                            Layout.fillWidth: true
+                            Layout.maximumWidth: 240
+                            placeholderText: i18n("Search host, rule, chain")
                         }
                     }
-                }
+
+                    EmptyState
+                    {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        visible: _connProxy.count === 0
+                        title: _connSearch.text.length > 0 ? i18n("No matching connections")
+                                                           : i18n("No active connections")
+                        description: _connSearch.text.length > 0
+                                     ? i18n("Nothing matches %1.", _connSearch.text)
+                                     : i18n("Connections routed through the core show up here in real time.")
+                    }
+
+                    Maui.ListBrowser
+                    {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        visible: _connProxy.count > 0
+
+                        model: _connProxy
+
+                        delegate: Item
+                        {
+                            required property var model
+                            required property int index
+
+                            width: ListView.view.width
+                            implicitHeight: _connRow.implicitHeight + Maui.Style.space.medium
+
+                            Rectangle
+                            {
+                                anchors.fill: parent
+                                color: index % 2 === 0 ? "transparent" : control.Maui.Theme.alternateBackgroundColor
+                            }
+
+                            RowLayout
+                            {
+                                id: _connRow
+                                anchors.fill: parent
+                                anchors.margins: Maui.Style.space.small
+
+                                ColumnLayout
+                                {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    Label { text: model.host + "  ·  " + model.network.toUpperCase() }
+                                    Label
+                                    {
+                                        opacity: 0.7
+                                        elide: Text.ElideMiddle
+                                        Layout.fillWidth: true
+                                        text: model.chains + (model.rule.length > 0 ? "  ·  " + model.rule : "")
+                                    }
+                                }
+
+                                Label
+                                {
+                                    opacity: 0.7
+                                    horizontalAlignment: Text.AlignRight
+                                    text: "↑ " + Klash.KlashTheme.formatBytes(model.upload) + "\n↓ " + Klash.KlashTheme.formatBytes(model.download)
+                                }
+
+                                ToolButton
+                                {
+                                    icon.name: "dialog-close"
+                                    onClicked:
+                                    {
+                                        _connectionsModel.closeConnection(model.id)
+                                        root.notify(i18n("Connection closed"))
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
             // ---- Logs ----
             Item
             {
-                EmptyState
-                {
-                    anchors.centerIn: parent
-                    visible: Klash.Logs.count === 0
-                    title: i18n("No log entries")
-                    description: i18n("Core messages appear here as they arrive; use the level filter to narrow them down.")
-                }
+                id: _logsTab
 
-                ComboBox
-                {
-                    id: _logFilter
-                    anchors.top: parent.top
-                    anchors.left: parent.left
-                    anchors.margins: Maui.Style.space.small
-                    width: 140
-                    model: ["All levels", "Debug", "Info", "Warning", "Error"]
-                    currentIndex: Klash.Logs.levelFilter + 1
-                    onActivated: Klash.Logs.levelFilter = currentIndex - 1
-                }
+                // Follow the tail unless the user scrolled up (docs/UX.md §4.4)
+                property bool followTail: true
 
-                Maui.ListBrowser
+                ColumnLayout
                 {
                     anchors.fill: parent
-                    id: _logBrowser
+                    spacing: 0
 
-                    visible: Klash.Logs.count > 0
-                    model: Klash.Logs
-
-                    delegate: Item
+                    RowLayout
                     {
-                        required property var model
-                        required property int index
+                        Layout.fillWidth: true
+                        Layout.leftMargin: Maui.Style.space.big
+                        Layout.topMargin: Maui.Style.space.medium
+                        Layout.rightMargin: Maui.Style.space.big
 
-                        width: ListView.view.width
-                        implicitHeight: _logRow.implicitHeight + 4
+                        ComboBox
+                        {
+                            id: _logFilter
+                            model: ["All levels", "Debug", "Info", "Warning", "Error"]
+                            currentIndex: Klash.Logs.levelFilter + 1
+                            onActivated: Klash.Logs.levelFilter = currentIndex - 1
+                        }
+
+                        Item { Layout.fillWidth: true }
 
                         Label
                         {
-                            id: _logRow
-                            width: parent.width - Maui.Style.space.big * 2
-                            x: Maui.Style.space.big
-                            wrapMode: Text.WrapAnywhere
-                            font.family: Klash.KlashTheme.systemFixedFontFamily
-                            font.pointSize: Maui.Style.defaultFontSize * 0.85
-                            color: model.level === 3 ? Klash.KlashTheme.errorColor
-                                 : (model.level === 2 ? Klash.KlashTheme.warningColor
-                                 : (model.level === 0 ? Klash.KlashTheme.unknownColor
-                                                      : control.Maui.Theme.textColor))
-                            text: model.time + "  " + model.message
+                            opacity: 0.7
+                            text: i18n("%1 entries").arg(Klash.Logs.count)
                         }
                     }
 
-                    ScrollBar.vertical: ScrollBar {}
+                    EmptyState
+                    {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        visible: Klash.Logs.count === 0
+                        title: i18n("No log entries")
+                        description: i18n("Core messages appear here as they arrive; use the level filter to narrow them down.")
+                    }
+
+                    Maui.ListBrowser
+                    {
+                        id: _logBrowser
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        visible: Klash.Logs.count > 0
+
+                        model: Klash.Logs
+
+                        delegate: Item
+                        {
+                            required property var model
+                            required property int index
+
+                            width: ListView.view.width
+                            implicitHeight: _logRow.implicitHeight + 4
+
+                            Label
+                            {
+                                id: _logRow
+                                width: parent.width - Maui.Style.space.big * 2
+                                x: Maui.Style.space.big
+                                wrapMode: Text.WrapAnywhere
+                                font.family: Klash.KlashTheme.systemFixedFontFamily
+                                font.pointSize: Maui.Style.defaultFontSize * 0.85
+                                color: model.level === 3 ? Klash.KlashTheme.errorColor
+                                     : (model.level === 2 ? Klash.KlashTheme.warningColor
+                                     : (model.level === 0 ? Klash.KlashTheme.unknownColor
+                                                          : control.Maui.Theme.textColor))
+                                text: model.time + "  " + model.message
+                            }
+                        }
+                    }
+                }
+
+                Button
+                {
+                    anchors.bottom: parent.bottom
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottomMargin: Maui.Style.space.medium
+                    visible: !_logsTab.followTail && Klash.Logs.count > 0
+                    text: i18n("Jump to end")
+                    onClicked:
+                    {
+                        const f = _logBrowser.flickable
+                        f.contentY = Math.max(0, f.contentHeight - f.height)
+                        _logsTab.followTail = true
+                    }
+                }
+
+                Connections
+                {
+                    target: Klash.Logs
+
+                    // New entries: keep scrolling while the user follows the tail
+                    function onCountChanged()
+                    {
+                        if (_logsTab.followTail && Klash.Logs.count > 0)
+                        {
+                            const f = _logBrowser.flickable
+                            f.contentY = Math.max(0, f.contentHeight - f.height)
+                        }
+                    }
+                }
+
+                Connections
+                {
+                    target: _logBrowser.flickable
+
+                    // The user scrolled away from the tail: stop following
+                    function onAtYEndChanged()
+                    {
+                        _logsTab.followTail = _logBrowser.flickable.atYEnd
+                    }
                 }
             }
 
             // ---- Rules ----
             Item
             {
-                EmptyState
-                {
-                    anchors.centerIn: parent
-                    visible: _rulesModel.count === 0
-                    title: i18n("No rules")
-                    description: i18n("The routing rules of the active profile show up here.")
-                }
-
-                Maui.ListBrowser
+                ColumnLayout
                 {
                     anchors.fill: parent
-                    visible: _rulesModel.count > 0
-                    flickable.header: Column
+                    spacing: 0
+
+                    RowLayout
                     {
-                        width: parent.width
-                        topPadding: Maui.Style.space.medium
+                        Layout.fillWidth: true
+                        Layout.leftMargin: Maui.Style.space.big
+                        Layout.topMargin: Maui.Style.space.medium
+                        Layout.rightMargin: Maui.Style.space.big
 
                         Label
                         {
-                            x: Maui.Style.space.big
                             opacity: 0.7
-                            text: i18n("%1 rules").arg(_rulesModel.count)
+                            text: i18n("%1 rules").arg(_rulesProxy.count)
+                        }
+
+                        Item { Layout.fillWidth: true }
+
+                        Maui.SearchField
+                        {
+                            id: _rulesSearch
+                            Layout.fillWidth: true
+                            Layout.maximumWidth: 240
+                            placeholderText: i18n("Search payload, type")
                         }
                     }
 
-                    model: _rulesModel
-
-                    delegate: Maui.ListBrowserDelegate
+                    EmptyState
                     {
-                        required property var model
-                        required property int index
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        visible: _rulesProxy.count === 0
+                        title: _rulesSearch.text.length > 0 ? i18n("No matching rules")
+                                                            : i18n("No rules")
+                        description: _rulesSearch.text.length > 0
+                                     ? i18n("Nothing matches %1.", _rulesSearch.text)
+                                     : i18n("The routing rules of the active profile show up here.")
+                    }
 
-                        width: ListView.view.width
+                    Maui.ListBrowser
+                    {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        visible: _rulesProxy.count > 0
 
-                        label1.text: model.payload.length > 0 ? model.payload : "—"
-                        label2.text: model.type + "  →  " + model.proxy
+                        model: _rulesProxy
+
+                        delegate: Maui.ListBrowserDelegate
+                        {
+                            required property var model
+                            required property int index
+
+                            width: ListView.view.width
+
+                            label1.text: model.payload.length > 0 ? model.payload : "—"
+                            label2.text: model.type + "  →  " + model.proxy
+                        }
                     }
                 }
             }

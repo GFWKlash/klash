@@ -47,6 +47,11 @@ public:
     void appendEntry(int level, const QString &message);
     Q_INVOKABLE void clear();
 
+    // Currently visible (level-filtered) entries joined as text, for
+    // exporting or copying the log (docs/UX.md §4.4)
+    Q_INVOKABLE QString exportText() const;
+    Q_INVOKABLE bool copyAll();
+
 signals:
     void countChanged();
     void levelFilterChanged();

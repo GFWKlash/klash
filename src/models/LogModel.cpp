@@ -6,7 +6,9 @@
 
 #include "LogModel.h"
 
+#include <QClipboard>
 #include <QDateTime>
+#include <QGuiApplication>
 
 LogModel::LogModel(QObject *parent)
     : QAbstractListModel(parent)
@@ -99,6 +101,27 @@ void LogModel::clear()
     m_pending.clear();
     Q_EMIT countChanged();
     endResetModel();
+}
+
+QString LogModel::exportText() const
+{
+    // The visible view (already level-filtered) rendered as plain text
+    QStringList lines;
+    lines.reserve(m_view.size());
+    for (const Entry &entry : m_view) {
+        lines.append(QStringLiteral("%1  %2").arg(entry.time, entry.message));
+    }
+    return lines.join(QLatin1Char('\n'));
+}
+
+bool LogModel::copyAll()
+{
+    const QString text = exportText();
+    if (text.isEmpty()) {
+        return false;
+    }
+    QGuiApplication::clipboard()->setText(text);
+    return true;
 }
 
 void LogModel::drain()

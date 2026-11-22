@@ -9,6 +9,18 @@
 StringSortFilterProxyModel::StringSortFilterProxyModel(QObject *parent)
     : QSortFilterProxyModel(parent)
 {
+    // The filtered row count drives bindings in the views
+    connect(this, &QAbstractItemModel::rowsInserted,
+            this, &StringSortFilterProxyModel::countChanged);
+    connect(this, &QAbstractItemModel::rowsRemoved,
+            this, &StringSortFilterProxyModel::countChanged);
+    connect(this, &QAbstractItemModel::modelReset,
+            this, &StringSortFilterProxyModel::countChanged);
+}
+
+int StringSortFilterProxyModel::count() const
+{
+    return rowCount();
 }
 
 void StringSortFilterProxyModel::setSourceModel(QAbstractItemModel *sourceModel)
