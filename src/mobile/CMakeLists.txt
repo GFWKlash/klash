@@ -169,6 +169,42 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     endforeach()
 endif()
 
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    set(KLASH_IOS "${KLASH_SRC}/../ios")
+    target_link_libraries(klash_mobile PRIVATE "-framework NetworkExtension")
+    set_target_properties(klash_mobile PROPERTIES
+        XCODE_ATTRIBUTE_CODE_SIGN_ENTITLEMENTS "${KLASH_IOS}/Klash.entitlements")
+
+    # Network Extension running the core while the VPN is up. It links
+    # the same core archive and talks to it through klash_core.h only.
+    add_executable(KlashTunnel MACOSX_BUNDLE ${KLASH_IOS}/KlashTunnel/PacketTunnelProvider.m)
+    set_target_properties(KlashTunnel PROPERTIES
+        BUNDLE_EXTENSION appex
+        MACOSX_BUNDLE_INFO_PLIST "${KLASH_IOS}/KlashTunnel/Info.plist"
+        XCODE_PRODUCT_TYPE com.apple.product-type.app-extension
+        XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "org.maui.klash.tunnel"
+        XCODE_ATTRIBUTE_CODE_SIGN_ENTITLEMENTS "${KLASH_IOS}/KlashTunnel/KlashTunnel.entitlements")
+    target_compile_options(KlashTunnel PRIVATE -fobjc-arc)
+    target_include_directories(KlashTunnel PRIVATE ${KLASH_CLASH})
+    # App extensions start in NSExtensionMain, not main()
+    target_link_options(KlashTunnel PRIVATE -e _NSExtensionMain)
+    target_link_libraries(KlashTunnel PRIVATE ${KLASH_CORE_LIB}
+        "-framework NetworkExtension" "-framework Foundation"
+        "-framework CoreFoundation" "-framework Security" resolv)
+
+    # Embed the extension: Xcode does it natively, other generators copy
+    # the bundle into PlugIns after the app is linked
+    if(CMAKE_GENERATOR STREQUAL "Xcode")
+        set_target_properties(klash_mobile PROPERTIES XCODE_EMBED_APP_EXTENSIONS KlashTunnel)
+    else()
+        add_dependencies(klash_mobile KlashTunnel)
+        add_custom_command(TARGET klash_mobile POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_BUNDLE_DIR:klash_mobile>/PlugIns"
+            COMMAND ${CMAKE_COMMAND} -E copy_directory "$<TARGET_BUNDLE_DIR:KlashTunnel>"
+                    "$<TARGET_BUNDLE_DIR:klash_mobile>/PlugIns/KlashTunnel.appex")
+    endif()
+endif()
+
 if(APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
     target_link_libraries(klash_mobile PRIVATE
         "-framework CoreFoundation" "-framework Security")

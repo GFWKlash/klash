@@ -59,11 +59,8 @@ ApplicationWindow
     StackLayout
     {
         anchors.fill: parent
-        // Keep content clear of the status bar, notch and rounded corners;
-        // the footer tab bar handles the bottom inset itself
-        anchors.topMargin: root.SafeArea.margins.top
-        anchors.leftMargin: root.SafeArea.margins.left
-        anchors.rightMargin: root.SafeArea.margins.right
+        // No safe-area margins here: the pages are Panes, and Controls pad
+        // for the status bar and notch themselves since Qt 6.9
         currentIndex: _tabBar.currentIndex
 
         MobileHome {}

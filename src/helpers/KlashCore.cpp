@@ -111,6 +111,9 @@ void KlashCore::initialize(const QString &homeDir)
         qWarning() << "[Klash] core init failed:" << error;
     }
     m_coreVersion = client()->version();
+    // The default config has to exist on disk before anything starts the
+    // core, possibly from another process (iOS Network Extension)
+    ensureConfigExists(m_configPath);
 }
 
 bool KlashCore::coreRunning() const

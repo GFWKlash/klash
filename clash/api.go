@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"runtime/debug"
 	"sort"
 	"time"
 	"unsafe"
@@ -125,12 +126,19 @@ func parse(params json.RawMessage, into interface{}) error {
 func handleInit(params json.RawMessage) (interface{}, error) {
 	var p struct {
 		Home string `json:"home"`
+		// Soft heap limit in MiB; the iOS Network Extension is killed
+		// past roughly 50 MiB, so the GC must work harder before that
+		MemoryLimitMB int64 `json:"memoryLimitMB"`
 	}
 	if err := parse(params, &p); err != nil {
 		return nil, err
 	}
 	if p.Home == "" {
 		return nil, fmt.Errorf("home is required")
+	}
+	if p.MemoryLimitMB > 0 {
+		debug.SetMemoryLimit(p.MemoryLimitMB << 20)
+		debug.SetGCPercent(50)
 	}
 	initCore(p.Home)
 	return map[string]string{"configPath": constant.Path.Config()}, nil
