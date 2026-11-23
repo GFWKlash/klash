@@ -69,8 +69,9 @@ public:
     Q_INVOKABLE void toggle();
 
     // ---- called by the platform backend (any thread) ----
-    // Android: the TUN interface is up; the core takes ownership of fd
-    void onTunEstablished(int fd);
+    // Android: the TUN interface is up; the core takes ownership of fd.
+    // dnsServers are the underlying network's, for "system" DNS
+    void onTunEstablished(int fd, const QStringList &dnsServers = {});
     // iOS: the extension's core is running
     void onRemoteConnected();
     // The system VPN went down; reason is empty for a requested stop

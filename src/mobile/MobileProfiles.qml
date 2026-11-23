@@ -7,12 +7,26 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Controls.impl
 
 import org.maui.klash 1.0 as Klash
 
 Pane
 {
     id: control
+
+    // "example.com" for subscriptions, the file name for local imports
+    function sourceLabel(source)
+    {
+        if (source.startsWith("http"))
+        {
+            const match = source.match(/^https?:\/\/([^\/?#]+)/)
+            return match ? match[1] : source
+        }
+        const path = source.startsWith("file:") ? source.substring(5) : source
+        const name = path.split("/").pop()
+        return name.length > 0 ? name : qsTr("local file")
+    }
 
     function formatDate(secs)
     {
@@ -36,7 +50,9 @@ Pane
         {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            model: Klash.Profiles.profiles
+            // Active profile first: it is the one people look for
+            model: Klash.Profiles.profiles.slice().sort(
+                       (a, b) => (b.id === Klash.Profiles.activeProfile) - (a.id === Klash.Profiles.activeProfile))
             clip: true
 
             delegate: ItemDelegate
@@ -48,11 +64,31 @@ Pane
 
                 width: ListView.view ? ListView.view.width : 0
                 height: 72
-                highlighted: modelData.id === Klash.Profiles.activeProfile
+
+                readonly property bool active: modelData.id === Klash.Profiles.activeProfile
+
+                Accessible.name: modelData.name + (active ? ", " + qsTr("active") : "")
 
                 contentItem: RowLayout
                 {
                     spacing: 12
+
+                    // Active marker: a check in the accent color, empty
+                    // space for the others so names stay aligned
+                    Item
+                    {
+                        Layout.preferredWidth: 20
+                        Layout.preferredHeight: 20
+
+                        IconImage
+                        {
+                            anchors.fill: parent
+                            visible: _profileDelegate.active
+                            source: "qrc:/org/maui/klash/mobile/icons/check.svg"
+                            sourceSize: Qt.size(20, 20)
+                            color: Klash.KlashTheme.interactiveColor
+                        }
+                    }
 
                     ColumnLayout
                     {
@@ -61,18 +97,21 @@ Pane
 
                         Label
                         {
-                            font.weight: Font.Bold
-                            text: modelData.name + (modelData.id === Klash.Profiles.activeProfile
-                                                    ? "  ·  " + qsTr("active") : "")
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            font.weight: _profileDelegate.active ? Font.Bold : Font.Normal
+                            color: _profileDelegate.active ? Klash.KlashTheme.interactiveColor
+                                                           : palette.windowText
+                            text: modelData.name
                         }
 
                         Label
                         {
                             opacity: 0.6
-                            font.pointSize: 9
+                            font.pointSize: 10
                             elide: Text.ElideMiddle
                             Layout.fillWidth: true
-                            text: (modelData.source.startsWith("http") ? modelData.source : qsTr("local file"))
+                            text: control.sourceLabel(modelData.source)
                                   + "  ·  " + qsTr("updated %1").arg(control.formatDate(modelData.updated))
                         }
 

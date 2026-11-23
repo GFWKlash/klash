@@ -69,3 +69,15 @@ func pollLogs(since uint64) ([]logEntry, uint64) {
 	}
 	return out, logNextSeq - 1
 }
+
+// lastErrorLog returns the most recent error-level message, if any
+func lastErrorLog() string {
+	logMu.Lock()
+	defer logMu.Unlock()
+	for i := len(logRing) - 1; i >= 0; i-- {
+		if logRing[i].Level == int(log.ERROR) {
+			return logRing[i].Message
+		}
+	}
+	return ""
+}

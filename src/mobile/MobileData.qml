@@ -154,10 +154,16 @@ Pane
 
                                 ToolButton
                                 {
-                                    width: 48
-                                    height: 48
-                                    icon.name: "dialog-close"
-                                    text: qsTr("Close connection")
+                                    // Icon-only: the label would squeeze the
+                                    // host column (theme icons do not exist
+                                    // on mobile, so a glyph stands in)
+                                    Layout.preferredWidth: 48
+                                    Layout.preferredHeight: 48
+                                    text: "×"
+                                    font.pointSize: 16
+                                    Accessible.name: qsTr("Close connection")
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: qsTr("Close connection")
                                     onClicked:
                                     {
                                         _connModel.closeConnection(_connDelegate.model.id)

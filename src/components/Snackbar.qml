@@ -84,7 +84,7 @@ Rectangle
             id: _label
             Layout.fillWidth: true
             color: "#ffffff"
-            wrapMode: Text.WrapAnywhere
+            wrapMode: Text.Wrap
             maximumLineCount: 3
             elide: Text.ElideRight
         }
@@ -92,7 +92,8 @@ Rectangle
         ToolButton
         {
             visible: control._isError
-            text: "✕"
+            // U+00D7 is in every UI font (Roboto, SF); U+2715 is not
+            text: "×"
             contentItem: Label
             {
                 text: parent.text

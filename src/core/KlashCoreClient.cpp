@@ -116,6 +116,11 @@ QString KlashCoreClient::reload(const QString &configFile) const
     return error;
 }
 
+void KlashCoreClient::setSystemDns(const QStringList &servers) const
+{
+    call(QStringLiteral("dns.setSystem"), {{QStringLiteral("servers"), QJsonArray::fromStringList(servers)}});
+}
+
 // ---- config ----
 
 QString KlashCoreClient::verify(const QByteArray &content) const

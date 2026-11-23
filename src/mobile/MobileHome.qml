@@ -7,6 +7,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Controls.impl
 
 import org.maui.klash 1.0 as Klash
 
@@ -14,16 +15,44 @@ Pane
 {
     id: control
 
+    readonly property bool vpnMode: Klash.Vpn.supported
+    readonly property bool running: Klash.KlashCore.coreRunning
+    readonly property bool busy: Klash.KlashCore.coreStarting || Klash.Vpn.busy
+
+    readonly property string activeProfileName:
+    {
+        const entry = Klash.Profiles.profiles.find(p => p.id === Klash.Profiles.activeProfile)
+        return entry ? entry.name : qsTr("Default configuration")
+    }
+
+    function toggleConnection()
+    {
+        if (control.vpnMode)
+            Klash.Vpn.toggle()
+        else if (control.running)
+            Klash.KlashCore.stopCore()
+        else
+            Klash.KlashCore.startCore()
+    }
+
+    Flickable
+    {
+        anchors.fill: parent
+        contentHeight: _content.implicitHeight
+        clip: true
+
     ColumnLayout
     {
-        width: parent.width
-        spacing: 12
+        id: _content
 
-        // ---- Status card ----
+        width: parent.width
+        spacing: 16
+
+        // ---- Connection: the one primary action of the app ----
         ColumnLayout
         {
             Layout.fillWidth: true
-            spacing: 4
+            spacing: 6
 
             RowLayout
             {
@@ -31,142 +60,112 @@ Pane
 
                 Rectangle
                 {
-                    width: 12
-                    height: 12
-                    radius: 6
-                    color: Klash.KlashCore.coreRunning ? Klash.KlashTheme.successColor
-                         : (Klash.KlashCore.coreStarting ? Klash.KlashTheme.warningColor
-                                                         : Klash.KlashTheme.errorColor)
+                    width: 10
+                    height: 10
+                    radius: 5
+                    color: control.running ? Klash.KlashTheme.successColor
+                         : (control.busy ? Klash.KlashTheme.warningColor
+                                         : Klash.KlashTheme.unknownColor)
                 }
 
-            Label
-            {
-                font.weight: Font.Bold
-                font.pointSize: 13.5
-                text: Klash.KlashCore.coreRunning ? qsTr("Core is running")
-                    : (Klash.KlashCore.coreStarting ? qsTr("Starting core...") : qsTr("Core is stopped"))
-            }
+                Label
+                {
+                    font.weight: Font.Bold
+                    font.pointSize: 15
+                    text: control.busy ? (Klash.Vpn.state === Klash.Vpn.Disconnecting
+                                          || (Klash.KlashCore.coreStarting && control.running)
+                                          ? qsTr("Disconnecting…") : qsTr("Connecting…"))
+                        : control.running ? qsTr("Connected") : qsTr("Not connected")
+                }
             }
 
             Label
             {
-                opacity: 0.6
-                text: Klash.KlashCore.coreRunning
-                      ? Klash.KlashCore.coreVersion + " · " + Klash.KlashCore.externalController
-                        + " · " + qsTr("mixed port %1").arg(Klash.KlashCore.mixedPort)
-                      : Klash.KlashCore.coreVersion
+                Layout.fillWidth: true
+                opacity: 0.65
+                wrapMode: Text.Wrap
+                text: !control.running
+                      ? (control.vpnMode ? qsTr("Routes the traffic of every app through the proxy.")
+                                         : qsTr("Starts a local proxy other apps can use."))
+                      : Klash.KlashCore.tunActive
+                        ? qsTr("All traffic goes through %1").arg(control.activeProfileName)
+                        : qsTr("Local proxy at 127.0.0.1:%1 · %2").arg(Klash.KlashCore.mixedPort)
+                                                                  .arg(control.activeProfileName)
             }
 
             Button
             {
-                enabled: !Klash.KlashCore.coreStarting
-                text: Klash.KlashCore.coreRunning ? qsTr("Stop core") : qsTr("Start core")
-                onClicked: Klash.KlashCore.coreRunning ? Klash.KlashCore.stopCore()
-                                                       : Klash.KlashCore.startCore()
+                Layout.fillWidth: true
+                Layout.topMargin: 4
+                Layout.preferredHeight: 52
+                highlighted: !control.running
+                enabled: !control.busy
+                font.pointSize: 13
+                font.weight: Font.DemiBold
+                text: control.running ? qsTr("Disconnect") : qsTr("Connect")
+                onClicked: control.toggleConnection()
             }
+        }
+
+        // ---- Mode ----
+        ColumnLayout
+        {
+            Layout.fillWidth: true
+            spacing: 6
+
+            Label { font.weight: Font.Bold; text: qsTr("Mode") }
+            ModeSelector { Layout.fillWidth: true }
         }
 
         // ---- Traffic ----
         RowLayout
         {
             Layout.fillWidth: true
+            visible: control.running
             spacing: 12
-
-            ColumnLayout
-            {
-                Layout.fillWidth: true
-                spacing: 2
-                Label { opacity: 0.6; text: qsTr("↑ Upload") }
-                Label { font.pointSize: 12.75; font.weight: Font.Bold
-                        text: Klash.KlashTheme.formatBytes(Klash.KlashCore.realtimeUp) + "/s" }
-                Label { opacity: 0.6; font.pointSize: 9
-                        text: qsTr("total %1").arg(Klash.KlashTheme.formatBytes(Klash.KlashCore.totalUp)) }
-            }
-
-            ColumnLayout
-            {
-                Layout.fillWidth: true
-                spacing: 2
-                Label { opacity: 0.6; text: qsTr("↓ Download") }
-                Label { font.pointSize: 12.75; font.weight: Font.Bold
-                        text: Klash.KlashTheme.formatBytes(Klash.KlashCore.realtimeDown) + "/s" }
-                Label { opacity: 0.6; font.pointSize: 9
-                        text: qsTr("total %1").arg(Klash.KlashTheme.formatBytes(Klash.KlashCore.totalDown)) }
-            }
-        }
-
-        // ---- Mode ----
-        RowLayout
-        {
-            Layout.fillWidth: true
-
-            Label { font.weight: Font.Bold; text: qsTr("Mode") }
-            Item { Layout.fillWidth: true }
-
-            // Single-choice semantics (docs/UX.md §4.1): exactly one mode active
-            ButtonGroup { id: _modeGroup }
 
             Repeater
             {
-                // mihomo mode enum: Global=0, Rule=1, Direct=2
-                model: [ { label: qsTr("Global"), value: 0 },
-                         { label: qsTr("Rule"), value: 1 },
-                         { label: qsTr("Direct"), value: 2 } ]
+                model: [ { label: qsTr("Upload"), arrow: "↑", rate: Klash.KlashCore.realtimeUp,
+                           total: Klash.KlashCore.totalUp },
+                         { label: qsTr("Download"), arrow: "↓", rate: Klash.KlashCore.realtimeDown,
+                           total: Klash.KlashCore.totalDown } ]
 
-                delegate: AbstractButton
+                ColumnLayout
                 {
                     required property var modelData
 
-                    width: 72
-                    height: 40
-                    ButtonGroup.group: _modeGroup
-                    checkable: true
-                    checked: Klash.KlashCore.mode === modelData.value
-
-                    contentItem: Column
-                    {
-                        anchors.centerIn: parent
-                        Label { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.label }
-                        Rectangle
-                        {
-                            width: parent.width
-                            height: 2
-                            color: checked ? Klash.KlashTheme.interactiveColor
-                                           : "transparent"
-                        }
-                    }
-
-                    onClicked: Klash.KlashCore.setMode(modelData.value)
+                    Layout.fillWidth: true
+                    spacing: 2
+                    Label { opacity: 0.6; text: modelData.arrow + " " + modelData.label }
+                    Label { font.pointSize: 13; font.weight: Font.Bold
+                            text: Klash.KlashTheme.formatBytes(modelData.rate) + "/s" }
+                    Label { opacity: 0.6; font.pointSize: 9
+                            text: qsTr("total %1").arg(Klash.KlashTheme.formatBytes(modelData.total)) }
                 }
             }
         }
 
-        Rectangle
-        {
-            Layout.fillWidth: true
-            height: 1
-            opacity: 0.15
-        }
-
         // ---- Quick proxies: active group selection ----
-        Label { font.weight: Font.Bold; text: qsTr("Proxies") }
-
-        Connections
+        Label
         {
-            target: Klash.KlashCore
-            function onCoreStarted() { _groupsModel.refresh() }
+            visible: _groupsModel.count > 0
+            font.weight: Font.Bold
+            text: qsTr("Proxy groups")
         }
 
         Repeater
         {
-            model: Klash.ProxiesModel { id: _groupsModel; groupsOnly: true; Component.onCompleted: refresh() }
+            model: Klash.ProxiesModel { id: _groupsModel; groupsOnly: true }
 
             delegate: ItemDelegate
             {
                 required property var model
 
-                width: control.width
-                height: 56
+                Layout.fillWidth: true
+                Layout.preferredHeight: 56
+                leftPadding: 0
+                rightPadding: 0
 
                 contentItem: RowLayout
                 {
@@ -176,26 +175,40 @@ Pane
                     {
                         Layout.fillWidth: true
                         spacing: 2
-                        Label { text: model.name }
+                        Label { text: model.name; font.weight: Font.DemiBold }
                         Label
                         {
-                            opacity: 0.6
-                            font.pointSize: 9
-                            text: model.typeString + " · " + qsTr("now: %1").arg(model.now)
+                            Layout.fillWidth: true
+                            opacity: 0.65
+                            font.pointSize: 10
+                            elide: Text.ElideRight
+                            text: model.now + "  ·  " + qsTr("%n node(s)", "", model.groupCount)
                         }
                     }
 
-                    Label
+                    // Disclosure affordance: the row opens the node list
+                    IconImage
                     {
-                        font.pointSize: 9
-                        color: Klash.KlashTheme.interactiveColor
-                        text: qsTr("%1 nodes").arg(model.groupCount)
+                        source: "qrc:/org/maui/klash/mobile/icons/chevron.svg"
+                        sourceSize: Qt.size(18, 18)
+                        color: palette.windowText
+                        opacity: 0.45
                     }
                 }
 
                 onClicked: _membersSheet.open(model.name)
             }
         }
+
+        Label
+        {
+            visible: !control.running && _groupsModel.count === 0
+            Layout.fillWidth: true
+            opacity: 0.6
+            wrapMode: Text.Wrap
+            text: qsTr("Connect to pick nodes for the groups of %1.").arg(control.activeProfileName)
+        }
+    }
     }
 
     // Bottom sheet with the members of the tapped group (mobile pattern)
@@ -211,7 +224,6 @@ Pane
         {
             groupName = group
             _membersModel.group = group
-            _membersModel.refresh()
             open()
         }
 
@@ -270,7 +282,6 @@ Pane
                 {
                     if (!Klash.KlashCore.selectProxy(_membersSheet.groupName, model.name))
                         root.notifyError(qsTr("Failed to select %1").arg(model.name))
-                    _membersModel.refresh()
                 }
             }
         }

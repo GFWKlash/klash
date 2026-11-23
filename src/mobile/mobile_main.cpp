@@ -53,6 +53,11 @@ int main(int argc, char *argv[])
     QGuiApplication::setOrganizationName(QStringLiteral("Maui"));
     QGuiApplication::setApplicationName(QStringLiteral("klash"));
 
+    // One accent across the app: Material's default pink would compete
+    // with KlashTheme.interactiveColor used by the custom controls
+    qputenv("QT_QUICK_CONTROLS_MATERIAL_ACCENT", "#1d99f3");
+    qputenv("QT_QUICK_CONTROLS_MATERIAL_PRIMARY", "#1d99f3");
+
     // Native look: Material on Android, iOS style elsewhere (iOS)
 #if defined(Q_OS_ANDROID)
     QQuickStyle::setStyle(QStringLiteral("Material"));

@@ -174,6 +174,19 @@ func startCore(path string, checkPort bool, fd int) (requested, actual int, err 
 	}
 
 	executor.ApplyConfig(cfg, true)
+
+	// mihomo only logs a TUN failure and carries on as a plain proxy; for
+	// the VPN that is a dead tunnel, so report it as a failed start.
+	// ReCreateTun leaves Enable unset in the last config when it failed.
+	if fd > 0 && !P.GetTunConf().Enable {
+		reason := lastErrorLog()
+		stopCoreLocked()
+		if reason == "" {
+			reason = "the TUN interface could not be started"
+		}
+		return 0, 0, fmt.Errorf("%s", reason)
+	}
+
 	running = true
 	return requested, cfg.General.MixedPort, nil
 }
@@ -206,7 +219,10 @@ func reloadCore(path string) error {
 func stopCore() {
 	lifecycleMu.Lock()
 	defer lifecycleMu.Unlock()
+	stopCoreLocked()
+}
 
+func stopCoreLocked() {
 	// executor.Shutdown alone only closes the TUN listener: the proxy
 	// ports would stay open and keep forwarding. Close every inbound and
 	// every live connection so "stopped" means stopped.

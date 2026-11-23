@@ -234,6 +234,19 @@ int main(void)
     close(holder);
     klashFree(call("{\"method\":\"core.stop\"}"));
 
+    /* A TUN that cannot start must fail the start, not run as a plain
+       proxy behind a dead VPN interface */
+    snprintf(buf, sizeof(buf),
+             "{\"method\":\"core.start\",\"params\":{\"config\":\"%s\",\"checkPort\":true,\"tunFd\":987}}",
+             config);
+    r = call(buf);
+    check(strstr(r, "\"ok\":false") != NULL, "start with an unusable TUN fd fails", r);
+    klashFree(r);
+    r = call("{\"method\":\"core.status\"}");
+    check(strstr(r, "\"running\":false") != NULL, "core not left running after a TUN failure", r);
+    klashFree(r);
+    check(!port_open(MIXED_PORT), "listeners closed after a TUN failure", "");
+
     printf("\n[smoke] %s (%d failures)\n", failures ? "FAILED" : "OK", failures);
     return failures ? 1 : 0;
 }

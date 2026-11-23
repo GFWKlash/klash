@@ -18,7 +18,9 @@ ApplicationWindow
     width: 390
     height: 844
     title: qsTr("Klash")
-    color: Qt.styleHints.colorScheme === Qt.Dark ? "#121212" : "#f5f6f8"
+    // The pages are Panes: a Pane behind everything gives the area under
+    // the status bar exactly their color, in every style and theme
+    background: Pane { padding: 0 }
 
     // Tab to select on creation (snapshot/test hook; -1 keeps the default)
     property int initialTab: -1
@@ -31,6 +33,9 @@ ApplicationWindow
     {
         id: _tabBar
 
+        // Clear of the gesture bar / home indicator
+        bottomPadding: root.SafeArea.margins.bottom
+
         Repeater
         {
             model: Klash.Nav.pages
@@ -39,9 +44,13 @@ ApplicationWindow
             {
                 required property var model
 
-                font.pointSize: 11
-                leftPadding: 4
-                rightPadding: 4
+                font.pointSize: 10
+                leftPadding: 2
+                rightPadding: 2
+                display: AbstractButton.TextUnderIcon
+                icon.source: "qrc:/org/maui/klash/mobile/icons/" + model.id + ".svg"
+                icon.width: 22
+                icon.height: 22
                 text: qsTr(model.name)
             }
         }
@@ -50,6 +59,11 @@ ApplicationWindow
     StackLayout
     {
         anchors.fill: parent
+        // Keep content clear of the status bar, notch and rounded corners;
+        // the footer tab bar handles the bottom inset itself
+        anchors.topMargin: root.SafeArea.margins.top
+        anchors.leftMargin: root.SafeArea.margins.left
+        anchors.rightMargin: root.SafeArea.margins.right
         currentIndex: _tabBar.currentIndex
 
         MobileHome {}
@@ -88,6 +102,16 @@ ApplicationWindow
         function onMixedPortFallback(requested, actual)
         {
             root.notifyError(qsTr("Port %1 is in use, the proxy listens on %2 instead").arg(requested).arg(actual))
+        }
+    }
+
+    Connections
+    {
+        target: Klash.Vpn
+
+        function onError(message)
+        {
+            root.notifyError(message)
         }
     }
 

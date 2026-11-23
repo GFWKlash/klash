@@ -69,8 +69,17 @@ qt_add_qml_module(klash_mobile
         MobileProfiles.qml
         MobileData.qml
         MobileSettings.qml
+        ModeSelector.qml
         ${KLASH_SRC}/components/Snackbar.qml
         ${KLASH_SRC}/components/EmptyState.qml
+    RESOURCES
+        icons/home.svg
+        icons/proxies.svg
+        icons/profiles.svg
+        icons/data.svg
+        icons/settings.svg
+        icons/chevron.svg
+        icons/check.svg
     RESOURCE_PREFIX "/"
     OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/klash_mobile_qml")
 
@@ -95,6 +104,16 @@ if(KLASH_CORE_LIB MATCHES "\\.so$")
         QT_ANDROID_EXTRA_LIBS "${KLASH_CORE_LIB}")
 endif()
 
+if(ANDROID)
+    # Manifest with the VPN service and the QtActivity subclass, plus the
+    # Java side of the VPN (org.maui.klash.*)
+    set_target_properties(klash_mobile PROPERTIES
+        QT_ANDROID_PACKAGE_SOURCE_DIR "${KLASH_SRC}/../android_files"
+        QT_ANDROID_TARGET_SDK_VERSION 35
+        QT_ANDROID_VERSION_NAME "0.0.1"
+        QT_ANDROID_VERSION_CODE 1)
+endif()
+
 target_include_directories(klash_mobile PRIVATE
     ${KLASH_BACKEND_INCLUDES}
     ${KLASH_CLASH})
@@ -110,7 +129,10 @@ else()
     target_link_libraries(klash_mobile PRIVATE ${KLASH_CORE_LIB})
 endif()
 
-target_link_libraries(klash_mobile PRIVATE pthread)
+# Android's libc provides pthreads; there is no separate libpthread
+if(NOT ANDROID)
+    target_link_libraries(klash_mobile PRIVATE pthread)
+endif()
 
 # iOS static Qt: every QML plugin archive and every module framework must
 # be force-loaded — ld cannot resolve symbols inside the ar-archive slice

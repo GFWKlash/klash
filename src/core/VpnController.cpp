@@ -10,6 +10,7 @@
 #include <QMetaObject>
 
 #include "KlashCore.h"
+#include "KlashCoreClient.h"
 
 #if defined(Q_OS_ANDROID)
 #include <QCoreApplication>
@@ -148,9 +149,9 @@ void VpnController::toggle()
     }
 }
 
-void VpnController::onTunEstablished(int fd)
+void VpnController::onTunEstablished(int fd, const QStringList &dnsServers)
 {
-    QMetaObject::invokeMethod(this, [this, fd]() {
+    QMetaObject::invokeMethod(this, [this, fd, dnsServers]() {
         if (m_state != Connecting) {
             // Stopped while the system was setting the interface up
             qWarning() << "[Klash] TUN established after the VPN was cancelled";
@@ -159,6 +160,7 @@ void VpnController::onTunEstablished(int fd)
             }
             return;
         }
+        KlashCoreClient::instance()->setSystemDns(dnsServers);
         KlashCore::instance()->startCoreWithTun(fd);
     }, Qt::QueuedConnection);
 }
@@ -220,9 +222,19 @@ public:
 
 // JNI entry points of org.maui.klash.KlashVpn, resolved by name when Java
 // first calls them (the app library is already loaded by then)
-extern "C" JNIEXPORT void JNICALL Java_org_maui_klash_KlashVpn_nativeOnEstablished(JNIEnv *, jclass, jint fd)
+extern "C" JNIEXPORT void JNICALL Java_org_maui_klash_KlashVpn_nativeOnEstablished(JNIEnv *env, jclass, jint fd,
+                                                                                     jobjectArray dnsServers)
 {
-    VpnController::instance()->onTunEstablished(fd);
+    QStringList servers;
+    const jsize count = dnsServers ? env->GetArrayLength(dnsServers) : 0;
+    for (jsize i = 0; i < count; ++i) {
+        auto server = static_cast<jstring>(env->GetObjectArrayElement(dnsServers, i));
+        const char *chars = env->GetStringUTFChars(server, nullptr);
+        servers.append(QString::fromUtf8(chars));
+        env->ReleaseStringUTFChars(server, chars);
+        env->DeleteLocalRef(server);
+    }
+    VpnController::instance()->onTunEstablished(fd, servers);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_org_maui_klash_KlashVpn_nativeOnStopped(JNIEnv *env, jclass, jstring reason)

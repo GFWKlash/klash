@@ -144,6 +144,9 @@ public:
     void stop() const;
     QString reload(const QString &configFile) const;
 
+    // Resolvers used for "system" DNS (Android; a no-op elsewhere)
+    void setSystemDns(const QStringList &servers) const;
+
     // Config
     QString verify(const QByteArray &content) const;
     KlashGeneral general() const;

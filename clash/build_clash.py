@@ -6,6 +6,9 @@ from pathlib import Path
 
 MIN_IOS_VERSION = "14.0"
 MIN_ANDROID_API = 24
+# gVisor is the TUN stack used with a platform-provided descriptor (mobile
+# VPN); mihomo leaves it out unless asked
+TAGS = "with_gvisor"
 
 
 def get_version():
@@ -32,7 +35,7 @@ def build_clash(version, output="clash.a", env=None):
     # Always write next to this script so the cwd cannot lose the artifact
     output = str(Path(__file__).resolve().parent / output)
     build_time = datetime.datetime.now().strftime("%Y-%m-%d-%H%M")
-    command = ["go", "build", "-trimpath",
+    command = ["go", "build", "-trimpath", "-tags", TAGS,
                "-ldflags", '-X "github.com/metacubex/mihomo/constant.Version={}" '
                '-X "github.com/metacubex/mihomo/constant.BuildTime={}"'.format(version, build_time),
                "-buildmode=c-archive", "-o", output]
@@ -108,9 +111,15 @@ def run():
         # .so bundled into the APK's jniLibs
         env = env_with_android(args.android)
         output = f"libclash-android-{args.android}.so"
-        subprocess.check_call(["go", "build", "-trimpath",
+        # cmfa: mihomo's build for an unprivileged in-app core. Without it
+        # the TUN reads /data/system/packages.xml (root only) and fails
+        subprocess.check_call(["go", "build", "-trimpath", "-tags", "cmfa," + TAGS,
                                "-ldflags", '-X "github.com/metacubex/mihomo/constant.Version={}" '
-                               '-X "github.com/metacubex/mihomo/constant.BuildTime={}"'.format(version, version),
+                               '-X "github.com/metacubex/mihomo/constant.BuildTime={}" '
+                               # Without a SONAME the app library records the
+                               # build machine's absolute path as its
+                               # dependency and fails to load on the device
+                               '-extldflags=-Wl,-soname,{}'.format(version, version, output),
                                "-buildmode=c-shared", "-o", output],
                               env=env)
         print("build shared library complete:", output)
