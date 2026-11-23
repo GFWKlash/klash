@@ -208,7 +208,7 @@ Pane
                 onAccepted: _importButton.importUrl()
             }
 
-            Button
+            ActionButton
             {
                 id: _importButton
 
@@ -224,7 +224,6 @@ Pane
 
                 // Same height as the field so the row reads as one control
                 Layout.preferredHeight: 44
-                highlighted: true
                 enabled: _urlField.text.trim().length > 0
                 text: qsTr("Import")
                 onClicked: importUrl()

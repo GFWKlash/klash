@@ -77,6 +77,7 @@ qt_add_qml_module(klash_mobile
         MobileSettings.qml
         ModeSelector.qml
         SegmentedControl.qml
+        ActionButton.qml
         ${KLASH_SRC}/components/Snackbar.qml
         ${KLASH_SRC}/components/EmptyState.qml
     RESOURCES

@@ -228,9 +228,8 @@ Pane
             description: qsTr("Import a subscription to route traffic through your proxies. "
                               + "Without one, connecting sends everything direct.")
 
-            Button
+            ActionButton
             {
-                highlighted: true
                 text: qsTr("Import a profile")
                 onClicked: root.showTab(2)
             }

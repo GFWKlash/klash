@@ -99,10 +99,9 @@ Pane
                          ? qsTr("The active profile defines no proxy groups.")
                          : qsTr("Connect to pick the nodes of each proxy group.")
 
-            Button
+            ActionButton
             {
                 visible: !Klash.KlashCore.coreRunning
-                highlighted: true
                 text: qsTr("Go to Home")
                 onClicked: root.showTab(0)
             }
