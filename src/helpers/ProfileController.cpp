@@ -268,12 +268,21 @@ void ProfileController::updateProfile(const QString &id)
                 continue;
             }
 
-            QFile file(profilesDir() + "/" + p.value(QStringLiteral("fileName")).toString());
-            if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-                Q_EMIT profileError(QStringLiteral("cannot write profile file"));
-                return;
+            const QString path = profilesDir() + "/" + p.value(QStringLiteral("fileName")).toString();
+            {
+                // Scoped so the file is flushed before the core reads it
+                QFile file(path);
+                if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                    Q_EMIT profileError(QStringLiteral("cannot write profile file"));
+                    return;
+                }
+                file.write(content.toUtf8());
             }
-            file.write(content.toUtf8());
+
+            // An updated active profile must take effect right away
+            if (id == m_activeId) {
+                reloadRunningCore(path);
+            }
 
             p.insert(QStringLiteral("updated"), QDateTime::currentSecsSinceEpoch());
             p.insert(QStringLiteral("upload"), userInfo.value(QStringLiteral("upload"), QStringLiteral("0")).toLongLong());
@@ -289,6 +298,23 @@ void ProfileController::updateProfile(const QString &id)
     });
 }
 
+bool ProfileController::reloadRunningCore(const QString &path)
+{
+    if (!KlashCore::instance()->coreRunning()) {
+        return true;
+    }
+
+    QByteArray pathBytes = path.toUtf8();
+    char *result = clashUpdateConfig(pathBytes.data());
+    const QString resultText = QString::fromUtf8(result);
+    free(result);
+    if (resultText != QStringLiteral("success")) {
+        Q_EMIT profileError(resultText);
+        return false;
+    }
+    return true;
+}
+
 bool ProfileController::activate(const QString &id)
 {
     const QVariantMap profile = findProfile(id);
@@ -298,16 +324,13 @@ bool ProfileController::activate(const QString &id)
 
     const QString path = profilesDir() + "/" + profile.value(QStringLiteral("fileName")).toString();
 
-    if (KlashCore::instance()->coreRunning()) {
-        QByteArray pathBytes = path.toUtf8();
-        char *result = clashUpdateConfig(pathBytes.data());
-        const QString resultText = QString::fromUtf8(result);
-        free(result);
-        if (resultText != QStringLiteral("success")) {
-            Q_EMIT profileError(resultText);
-            return false;
-        }
+    if (!reloadRunningCore(path)) {
+        return false;
     }
+
+    // The next startCore() must load this profile too, not whichever one
+    // was active at launch
+    KlashCore::instance()->setConfigOverride(path);
 
     m_activeId = id;
     saveIndex();
@@ -335,8 +358,8 @@ void ProfileController::removeProfile(const QString &id)
     if (m_activeId == id) {
         m_activeId.clear();
         // Fall back to the built-in default config on next start
-        QFile(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
-              + "/core/config.yaml").remove();
+        KlashCore::instance()->setConfigOverride({});
+        QFile(KlashCore::instance()->configPath()).remove();
     }
 
     saveIndex();

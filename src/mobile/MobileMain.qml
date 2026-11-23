@@ -84,6 +84,11 @@ ApplicationWindow
         {
             root.notifyError(reason)
         }
+
+        function onMixedPortFallback(requested, actual)
+        {
+            root.notifyError(qsTr("Port %1 is in use, the proxy listens on %2 instead").arg(requested).arg(actual))
+        }
     }
 
     Connections

@@ -54,6 +54,8 @@ private:
     void addProfile(const QString &name, const QString &source,
                     const QString &content, const QVariantMap &userInfo);
     bool verifyContent(const QByteArray &content);
+    // Apply a profile file to the running core (no-op when stopped)
+    bool reloadRunningCore(const QString &path);
     QVariantMap findProfile(const QString &id) const;
     void fetchUrl(const QString &id, const QString &url, const QString &name);
 

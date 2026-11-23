@@ -21,7 +21,7 @@ class KlashCore : public QObject
     Q_PROPERTY(QString coreVersion READ coreVersion CONSTANT)
     Q_PROPERTY(QString configPath READ configPath CONSTANT)
     Q_PROPERTY(int mode READ mode WRITE setMode NOTIFY modeChanged)
-    Q_PROPERTY(int mixedPort READ mixedPort NOTIFY portsChanged)
+    Q_PROPERTY(int mixedPort READ mixedPort WRITE setMixedPort NOTIFY portsChanged)
     Q_PROPERTY(int httpPort READ httpPort WRITE setHttpPort NOTIFY portsChanged)
     Q_PROPERTY(int socksPort READ socksPort WRITE setSocksPort NOTIFY portsChanged)
     Q_PROPERTY(int redirPort READ redirPort WRITE setRedirPort NOTIFY portsChanged)
@@ -92,6 +92,7 @@ public:
     Q_INVOKABLE bool applySystemProxy();
     Q_INVOKABLE bool clearSystemProxy();
 
+    void setMixedPort(int port);
     void setHttpPort(int port);
     void setSocksPort(int port);
     void setRedirPort(int port);
@@ -117,6 +118,8 @@ signals:
     void coreStarted();
     void coreStopped();
     void coreStartFailed(const QString &reason);
+    // The configured mixed port was busy and the core bound another one
+    void mixedPortFallback(int requested, int actual);
     void proxiesChanged();
     void proxyTested(const QString &name);
     void groupTested(const QString &group);
@@ -131,6 +134,7 @@ private:
     void readPortsFromCore();
     void updateTraffic();
     void applySystemProxyForState();
+    void setSystemProxyDirty(bool dirty);
 
     QTimer m_trafficTimer;
     SystemProxyHelper *m_systemProxyHelper = nullptr;

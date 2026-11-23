@@ -91,15 +91,17 @@ func readConfig(path string) ([]byte, error) {
 	return data, err
 }
 
-func parseDefaultConfigThenStart(checkPort, allowLan bool) (*config.Config, error) {
+// parseDefaultConfigThenStart also returns the mixed port the config asked
+// for, so the GUI can tell the user when the core had to bind another one.
+func parseDefaultConfigThenStart(checkPort, allowLan bool) (*config.Config, int, error) {
 	buf, err := readConfig(constant.Path.Config())
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
 	rawCfg, err := config.UnmarshalRawConfig(buf)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
 	if rawCfg.MixedPort == 0 {
@@ -123,6 +125,8 @@ func parseDefaultConfigThenStart(checkPort, allowLan bool) (*config.Config, erro
 
 	}
 
+	requestedMixedPort := rawCfg.MixedPort
+
 	rawCfg.ExternalUI = ""
 	// Persist selected proxies between runs (cache.db under the home dir)
 	rawCfg.Profile.StoreSelected = true
@@ -130,7 +134,7 @@ func parseDefaultConfigThenStart(checkPort, allowLan bool) (*config.Config, erro
 		if !isAddrValid(rawCfg.ExternalController) {
 			port, err := freeport.GetFreePort()
 			if err != nil {
-				return nil, err
+				return nil, 0, err
 			}
 			rawCfg.ExternalController = "127.0.0.1:" + strconv.Itoa(port)
 			rawCfg.Secret = ""
@@ -138,15 +142,13 @@ func parseDefaultConfigThenStart(checkPort, allowLan bool) (*config.Config, erro
 		rawCfg.AllowLan = allowLan
 
 		if !checkPortAvailable(rawCfg.MixedPort) {
-			if port, err := freeport.GetFreePort(); err == nil {
-				rawCfg.MixedPort = port
-			}
+			rawCfg.MixedPort = fallbackPort(rawCfg.MixedPort)
 		}
 	}
 
 	cfg, err := config.ParseRawConfig(rawCfg)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
 	// mihomo replaced route.Start(addr, secret) with ReCreateServer; the REST
@@ -164,7 +166,23 @@ func parseDefaultConfigThenStart(checkPort, allowLan bool) (*config.Config, erro
 	forceUpdateProxies()
 	forceUpdateRules()
 
-	return cfg, nil
+	return cfg, requestedMixedPort, nil
+}
+
+// fallbackPort picks a replacement for a busy port. The next few ports are
+// tried first so the result stays stable across launches (apps configured
+// by hand keep working more often than with a random port); a random free
+// port is the last resort.
+func fallbackPort(busy int) int {
+	for p := busy + 1; p <= busy+10 && p < 65535; p++ {
+		if checkPortAvailable(p) {
+			return p
+		}
+	}
+	if port, err := freeport.GetFreePort(); err == nil {
+		return port
+	}
+	return busy
 }
 
 //export verifyClashConfig
@@ -184,14 +202,16 @@ func verifyClashConfig(content *C.char) *C.char {
 
 //export run
 func run(checkConfig, allowLan bool) *C.char {
-	cfg, err := parseDefaultConfigThenStart(checkConfig, allowLan)
+	cfg, requestedMixedPort, err := parseDefaultConfigThenStart(checkConfig, allowLan)
 	if err != nil {
 		return C.CString(err.Error())
 	}
 
-	portInfo := map[string]string{
+	portInfo := map[string]interface{}{
 		"externalController": cfg.Controller.ExternalController,
 		"secret":             cfg.Controller.Secret,
+		"requestedMixedPort": requestedMixedPort,
+		"mixedPort":          cfg.General.MixedPort,
 	}
 
 	jsonString, err := json.Marshal(portInfo)

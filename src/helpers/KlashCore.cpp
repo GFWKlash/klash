@@ -6,6 +6,8 @@
 
 #include "KlashCore.h"
 
+#include <QCoreApplication>
+#include <QDebug>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
@@ -71,6 +73,26 @@ KlashCore::KlashCore(QObject *parent)
     m_systemProxyHelper = new UnixDesktopProxyHelper();
 #endif
 // Android / iOS: no system-wide proxy API, the helper stays null
+
+    if (m_systemProxyHelper) {
+        // A previous session set the OS proxy and never cleared it (crash,
+        // kill, power loss): it still points at a port nobody listens on,
+        // which breaks every proxied app. Clear it before anything else.
+        if (settings.value(QStringLiteral("gui/systemProxyDirty"), false).toBool()) {
+            qWarning() << "[Klash] Clearing a system proxy left over by a previous session";
+            m_systemProxyHelper->stopSystemProxy();
+            setSystemProxyDirty(false);
+        }
+
+        // Never leave the OS proxy pointing at a core that is going away
+        if (auto *app = QCoreApplication::instance()) {
+            connect(app, &QCoreApplication::aboutToQuit, this, [this]() {
+                if (m_systemProxyActive) {
+                    clearSystemProxy();
+                }
+            });
+        }
+    }
 
     char *version = getClashVersion();
     m_coreVersion = QString::fromUtf8(version);
@@ -313,14 +335,17 @@ void KlashCore::startCore()
     setCoreStarting(true);
     setLastError({});
 
-    (void)QtConcurrent::run([this]() {
+    // Snapshot the config choice on the GUI thread; the worker must not
+    // read members the GUI thread can change meanwhile
+    const bool useDefaultConfig = m_configOverride.isEmpty();
+    const QString configFile = useDefaultConfig ? m_configPath : m_configOverride;
+
+    (void)QtConcurrent::run([this, useDefaultConfig, configFile]() {
         // initClashCore() must have been called first (done in main()).
-        if (m_configOverride.isEmpty()) {
-            ensureConfigExists(m_configPath);
-            setClashConfigFile(m_configPath.toUtf8().data());
-        } else {
-            setClashConfigFile(m_configOverride.toUtf8().data());
+        if (useDefaultConfig) {
+            ensureConfigExists(configFile);
         }
+        setClashConfigFile(configFile.toUtf8().data());
 
         // checkConfig = true lets the core pick free ports when the
         // configured ones are busy; allowLan = false
@@ -332,19 +357,23 @@ void KlashCore::startCore()
         bool ok = false;
         QString controller;
         QString secret;
+        int requestedMixedPort = 0;
+        int actualMixedPort = 0;
         const QJsonDocument doc = QJsonDocument::fromJson(result.toUtf8());
         if (doc.isObject()) {
             const QJsonObject obj = doc.object();
             if (obj.contains(QStringLiteral("externalController"))) {
                 controller = obj.value(QStringLiteral("externalController")).toString();
                 secret = obj.value(QStringLiteral("secret")).toString();
+                requestedMixedPort = obj.value(QStringLiteral("requestedMixedPort")).toInt();
+                actualMixedPort = obj.value(QStringLiteral("mixedPort")).toInt();
                 ok = true;
             }
         }
 
         QMetaObject::invokeMethod(
             this,
-            [this, ok, controller, secret, result]() {
+            [this, ok, controller, secret, result, requestedMixedPort, actualMixedPort]() {
                 setCoreStarting(false);
                 if (!ok) {
                     setLastError(result);
@@ -364,6 +393,13 @@ void KlashCore::startCore()
                 setCoreRunning(true);
                 m_trafficTimer.start(1000);
                 Q_EMIT coreStarted();
+
+                if (requestedMixedPort > 0 && actualMixedPort > 0
+                    && requestedMixedPort != actualMixedPort) {
+                    qWarning() << "[Klash] Mixed port" << requestedMixedPort
+                               << "is busy, core bound" << actualMixedPort;
+                    Q_EMIT mixedPortFallback(requestedMixedPort, actualMixedPort);
+                }
             },
             Qt::QueuedConnection);
     });
@@ -406,6 +442,18 @@ bool KlashCore::setMode(int mode)
         Q_EMIT modeChanged();
     }
     return changed;
+}
+
+void KlashCore::setMixedPort(int port)
+{
+    uint16_t value = static_cast<uint16_t>(port);
+    setConfigMixedPort(&value);
+    // Read back what the core actually bound
+    readPortsFromCore();
+    // The OS proxy must follow the new port
+    if (m_systemProxyActive) {
+        applySystemProxy();
+    }
 }
 
 void KlashCore::setHttpPort(int port)
@@ -499,6 +547,8 @@ bool KlashCore::applySystemProxy()
     }
     const int port = m_mixedPort > 0 ? m_mixedPort : 7890;
     const bool ok = m_systemProxyHelper->startSystemProxy(port);
+    // Mark it even on partial failure: some services may have been set
+    setSystemProxyDirty(true);
     if (m_systemProxyActive != ok) {
         m_systemProxyActive = ok;
         Q_EMIT systemProxyActiveChanged();
@@ -512,11 +562,22 @@ bool KlashCore::clearSystemProxy()
         return false;
     }
     const bool ok = m_systemProxyHelper->stopSystemProxy();
+    if (ok) {
+        setSystemProxyDirty(false);
+    }
     if (m_systemProxyActive) {
         m_systemProxyActive = false;
         Q_EMIT systemProxyActiveChanged();
     }
     return ok;
+}
+
+void KlashCore::setSystemProxyDirty(bool dirty)
+{
+    QSettings settings;
+    settings.setValue(QStringLiteral("gui/systemProxyDirty"), dirty);
+    // Survive a crash right after this call
+    settings.sync();
 }
 
 void KlashCore::applySystemProxyForState()

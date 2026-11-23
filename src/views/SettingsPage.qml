@@ -71,6 +71,9 @@ Maui.Page
                         from: 1
                         to: 65535
                         editable: true
+                        // Ports are identifiers, not quantities: no
+                        // locale grouping ("62,955")
+                        locale: Qt.locale("C")
                         value: Klash.KlashCore.mixedPort > 0 ? Klash.KlashCore.mixedPort : 7890
                         onValueModified:
                         {
@@ -88,6 +91,9 @@ Maui.Page
                         from: 0
                         to: 65535
                         editable: true
+                        // Ports are identifiers, not quantities: no
+                        // locale grouping ("62,955")
+                        locale: Qt.locale("C")
                         value: Klash.KlashCore.httpPort
                         onValueModified:
                         {
@@ -105,6 +111,9 @@ Maui.Page
                         from: 0
                         to: 65535
                         editable: true
+                        // Ports are identifiers, not quantities: no
+                        // locale grouping ("62,955")
+                        locale: Qt.locale("C")
                         value: Klash.KlashCore.socksPort
                         onValueModified:
                         {
@@ -123,6 +132,9 @@ Maui.Page
                         from: 0
                         to: 65535
                         editable: true
+                        // Ports are identifiers, not quantities: no
+                        // locale grouping ("62,955")
+                        locale: Qt.locale("C")
                         value: Klash.KlashCore.redirPort
                         onValueModified:
                         {
@@ -141,6 +153,9 @@ Maui.Page
                         from: 0
                         to: 65535
                         editable: true
+                        // Ports are identifiers, not quantities: no
+                        // locale grouping ("62,955")
+                        locale: Qt.locale("C")
                         value: Klash.KlashCore.tproxyPort
                         onValueModified:
                         {
