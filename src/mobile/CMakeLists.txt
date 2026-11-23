@@ -43,6 +43,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     list(APPEND mobile_SRCS
         ${KLASH_SRC}/core/VpnController_ios.mm
         ${KLASH_SRC}/core/KlashPaths_ios.mm)
+    # The Objective-C++ code keeps NE objects in C++ members and blocks:
+    # without ARC nothing retains them and they are freed under us
+    set_source_files_properties(
+        ${KLASH_SRC}/core/VpnController_ios.mm
+        ${KLASH_SRC}/core/KlashPaths_ios.mm
+        PROPERTIES COMPILE_OPTIONS -fobjc-arc)
 endif()
 
 # qt_add_executable + manual finalization: finalize wires in the static
