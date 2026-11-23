@@ -21,28 +21,34 @@ Pane
     rightPadding: 20
     topPadding: 0
 
+    // Same grouped cards as the other pages: section header, then rows
     ColumnLayout
     {
         width: parent.width
-        spacing: 12
+        spacing: 0
 
         // ---- Core ----
         Label
         {
-            topPadding: 8
+            Layout.topMargin: 4
+            Layout.bottomMargin: 8
             font.weight: Font.Bold
             text: qsTr("Core")
         }
 
-        RowLayout
+        ListRow
         {
             Layout.fillWidth: true
-            Layout.minimumHeight: 48
-
-            Label { Layout.fillWidth: true; text: qsTr("Log level") }
+            first: true
+            last: !Klash.Vpn.supported ? false : true
+            title: qsTr("Log level")
+            onClicked: _logLevel.popup.open()
 
             ComboBox
             {
+                id: _logLevel
+                implicitWidth: 140
+                flat: true
                 model: [qsTr("Debug"), qsTr("Info"), qsTr("Warning"), qsTr("Error"), qsTr("Silent")]
                 // logLevel is never -1: while stopped it reports the level
                 // the next start uses
@@ -56,18 +62,20 @@ Pane
             }
         }
 
-        RowLayout
+        ListRow
         {
             // With a VPN the user connects explicitly; auto-start would
             // pop the system consent dialog at launch
             visible: !Klash.Vpn.supported
             Layout.fillWidth: true
-            Layout.minimumHeight: 48
-
-            Label { Layout.fillWidth: true; text: qsTr("Start the core at launch") }
+            first: false
+            last: true
+            title: qsTr("Start the core at launch")
+            onClicked: _autoStart.toggle(), _autoStart.toggled()
 
             Switch
             {
+                id: _autoStart
                 checked: Klash.KlashCore.startCoreAtLaunch
                 onToggled:
                 {
@@ -80,30 +88,29 @@ Pane
         // ---- About ----
         Label
         {
-            topPadding: 8
+            Layout.topMargin: 24
+            Layout.bottomMargin: 8
             font.weight: Font.Bold
             text: qsTr("About")
         }
 
-        ColumnLayout
+        ListRow
         {
             Layout.fillWidth: true
-            spacing: 2
+            first: true
+            last: false
+            title: qsTr("Klash")
+            subtitle: qsTr("mihomo %1").arg(Klash.KlashCore.coreVersion)
+        }
 
-            Label { text: qsTr("Klash") }
-            Label
-            {
-                opacity: 0.6
-                font.pointSize: 10
-                text: qsTr("mihomo %1").arg(Klash.KlashCore.coreVersion)
-            }
-            Label
-            {
-                opacity: 0.6
-                font.pointSize: 10
-                text: Klash.Vpn.supported ? qsTr("Connects through the system VPN")
-                                          : qsTr("Runs as a local proxy (no VPN on this platform)")
-            }
+        ListRow
+        {
+            Layout.fillWidth: true
+            first: false
+            last: true
+            title: qsTr("Connection")
+            subtitle: Klash.Vpn.supported ? qsTr("Through the system VPN")
+                                          : qsTr("Local proxy (no VPN on this platform)")
         }
     }
 }

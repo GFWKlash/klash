@@ -59,30 +59,47 @@ Pane
         anchors.fill: parent
         spacing: 0
 
+        // Drill-in header: back to the groups, the group, its delay test
         RowLayout
         {
             Layout.fillWidth: true
+            Layout.bottomMargin: 8
             visible: control.currentGroup.length > 0
             spacing: 4
 
-            Button
+            ToolButton
             {
-                flat: true
+                leftPadding: 0
+                icon.source: "qrc:/org/maui/klash/mobile/icons/back.svg"
+                icon.width: 18
+                icon.height: 18
+                icon.color: control.palette.accent
+                spacing: 2
+                display: AbstractButton.TextBesideIcon
+                palette.buttonText: control.palette.accent
+                font.pointSize: 13
                 text: qsTr("Groups")
+                Accessible.name: qsTr("Back to groups")
                 onClicked: control.currentGroup = ""
             }
 
             Label
             {
                 Layout.fillWidth: true
-                font.weight: Font.Bold
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                font.pointSize: 13
+                font.weight: Font.DemiBold
                 text: control.currentGroup
             }
 
-            Button
+            ToolButton
             {
-                flat: true
-                text: qsTr("Test delay")
+                rightPadding: 0
+                palette.buttonText: control.palette.accent
+                font.pointSize: 13
+                text: qsTr("Test")
+                Accessible.name: qsTr("Test the delay of every node")
                 onClicked: Klash.KlashCore.testGroup(control.currentGroup)
             }
         }
@@ -121,47 +138,23 @@ Pane
             visible: control.currentGroup.length === 0 && _groupsModel.count > 0
             model: _groupsModel
 
-            header: Label
-            {
-                topPadding: 8
-                bottomPadding: 8
-                opacity: 0.6
-                visible: _groupsModel.count > 0
-                height: visible ? implicitHeight : 0
-                text: qsTr("%n proxy group(s)", "", _groupsModel.count)
-            }
+            spacing: 0
 
-            delegate: ItemDelegate
+            delegate: ListRow
             {
                 required property var model
                 required property int index
 
                 width: ListView.view ? ListView.view.width : 0
-
-                leftPadding: 0
-
-                rightPadding: 0
-                height: 60
-
-                contentItem: RowLayout
-                {
-                    spacing: 12
-
-                    ColumnLayout
-                    {
-                        Layout.fillWidth: true
-                        spacing: 2
-                        Label { text: model.name }
-                        Label
-                        {
-                            opacity: 0.6
-                            font.pointSize: 9
-                            text: model.typeString
-                                  + (model.groupCount > 0 ? " · " + qsTr("%1 nodes").arg(model.groupCount) : "")
-                                  + (model.now.length > 0 ? " · " + qsTr("now: %1").arg(model.now) : "")
-                        }
-                    }
-                }
+                first: index === 0
+                last: index === ListView.view.count - 1
+                title: model.name
+                titleBold: true
+                subtitle: model.typeString
+                          + (model.now.length > 0 ? "  ·  " + model.now : "")
+                          + "  ·  " + (model.groupCount === 1 ? qsTr("1 node")
+                                                              : qsTr("%1 nodes").arg(model.groupCount))
+                showChevron: true
 
                 onClicked: control.currentGroup = model.name
             }
@@ -175,57 +168,20 @@ Pane
             visible: control.currentGroup.length > 0
             model: _membersModel
 
-            header: Label
-            {
-                topPadding: 8
-                bottomPadding: 8
-                opacity: 0.6
-                text: qsTr("now: %1").arg(_membersModel.now)
-            }
-
-            delegate: ItemDelegate
+            // The check on the row says which node is in use
+            delegate: NodeRow
             {
                 required property var model
                 required property int index
 
                 width: ListView.view ? ListView.view.width : 0
-
-                leftPadding: 0
-
-                rightPadding: 0
-                height: 60
-                highlighted: model.name === _membersModel.now
-
-                contentItem: RowLayout
-                {
-                    spacing: 12
-
-                    ColumnLayout
-                    {
-                        Layout.fillWidth: true
-                        spacing: 2
-                        Label { text: model.name + (model.supportUdp ? "  ·  UDP" : "") }
-                        Label { opacity: 0.6; font.pointSize: 9; text: model.typeString }
-                    }
-
-                    Rectangle
-                    {
-                        radius: 14
-                        width: 92
-                        height: 28
-                        color: Klash.KlashTheme.delayColor(model.delay)
-
-                        Label
-                        {
-                            anchors.centerIn: parent
-                            color: "white"
-                            font.pointSize: 9
-                            font.weight: Font.Bold
-                            text: model.delay > 0 ? model.delay + " ms"
-                                : (model.delay < 0 ? qsTr("timeout") : "—")
-                        }
-                    }
-                }
+                first: index === 0
+                last: index === ListView.view.count - 1
+                title: model.name
+                typeString: model.typeString
+                supportUdp: model.supportUdp
+                delay: model.delay
+                selected: model.name === _membersModel.now
 
                 onClicked:
                 {

@@ -15,6 +15,10 @@ Button
 {
     id: control
 
+    // Secondary look: accent text on a light accent fill (iOS "tinted"),
+    // for the less prominent action of a pair, e.g. Disconnect
+    property bool tinted: false
+
     implicitHeight: 44
     leftPadding: 20
     rightPadding: 20
@@ -24,9 +28,14 @@ Button
     background: Rectangle
     {
         radius: 10
+        readonly property color accent: control.palette.accent
+
         color: !control.enabled ? Qt.rgba(0.46, 0.46, 0.5, 0.2)
-             : control.down ? Qt.darker(control.palette.accent, 1.15)
-             : control.palette.accent // what the style fills Connect with
+             : control.tinted ? Qt.rgba(accent.r, accent.g, accent.b,
+                                        (control.palette.window.hslLightness < 0.5 ? 0.1 : 0)
+                                        + (control.down ? 0.25 : 0.15))
+             : control.down ? Qt.darker(accent, 1.15)
+             : accent
     }
 
     contentItem: Label
@@ -35,7 +44,8 @@ Button
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
         font: control.font
-        color: control.enabled ? "#ffffff" : Qt.rgba(0.5, 0.5, 0.5, 1)
+        color: !control.enabled ? Qt.rgba(0.5, 0.5, 0.5, 1)
+             : control.tinted ? control.palette.accent : "#ffffff"
         text: control.text
     }
 }

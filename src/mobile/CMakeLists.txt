@@ -78,6 +78,8 @@ qt_add_qml_module(klash_mobile
         ModeSelector.qml
         SegmentedControl.qml
         ActionButton.qml
+        ListRow.qml
+        NodeRow.qml
         ${KLASH_SRC}/components/Snackbar.qml
         ${KLASH_SRC}/components/EmptyState.qml
     RESOURCES
@@ -87,6 +89,7 @@ qt_add_qml_module(klash_mobile
         icons/data.svg
         icons/settings.svg
         icons/chevron.svg
+        icons/back.svg
         icons/check.svg
     RESOURCE_PREFIX "/"
     OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/klash_mobile_qml")

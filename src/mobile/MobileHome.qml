@@ -32,6 +32,15 @@ Pane
     }
     readonly property bool hasProfile: activeProfileName.length > 0
 
+    // mihomo mode enum: Global=0
+    readonly property bool showGlobal: Klash.KlashCore.mode === 0
+    readonly property int visibleGroups: Math.max(0, _groupsModel.count - (showGlobal ? 0 : 1))
+
+    function nodeCount(n)
+    {
+        return n === 1 ? qsTr("1 node") : qsTr("%1 nodes").arg(n)
+    }
+
     function toggleConnection()
     {
         if (control.vpnMode)
@@ -102,15 +111,15 @@ Pane
                                                                   .arg(control.activeProfileName)
             }
 
-            Button
+            // Filled to connect; tinted once connected, so the two states
+            // cannot be mistaken for each other at a glance
+            ActionButton
             {
                 Layout.fillWidth: true
                 Layout.topMargin: 4
                 Layout.preferredHeight: 52
-                highlighted: !control.running
+                tinted: control.running
                 enabled: !control.busy
-                font.pointSize: 13
-                font.weight: Font.DemiBold
                 text: control.running ? qsTr("Disconnect") : qsTr("Connect")
                 onClicked: control.toggleConnection()
             }
@@ -126,87 +135,89 @@ Pane
             ModeSelector { Layout.fillWidth: true }
         }
 
-        // ---- Traffic ----
-        RowLayout
+        // ---- Traffic: the live rate is the number that matters ----
+        Rectangle
         {
             Layout.fillWidth: true
             visible: control.running
-            spacing: 12
+            implicitHeight: _traffic.implicitHeight + 24
+            radius: 10
+            color: palette.base
 
-            Repeater
+            RowLayout
             {
-                model: [ { label: qsTr("Upload"), arrow: "↑", rate: Klash.KlashCore.realtimeUp,
-                           total: Klash.KlashCore.totalUp },
-                         { label: qsTr("Download"), arrow: "↓", rate: Klash.KlashCore.realtimeDown,
-                           total: Klash.KlashCore.totalDown } ]
+                id: _traffic
 
-                ColumnLayout
+                anchors.fill: parent
+                anchors.margins: 12
+                anchors.leftMargin: 16
+                spacing: 12
+
+                Repeater
                 {
-                    required property var modelData
+                    model: [ { label: qsTr("Upload"), arrow: "↑", rate: Klash.KlashCore.realtimeUp,
+                               total: Klash.KlashCore.totalUp },
+                             { label: qsTr("Download"), arrow: "↓", rate: Klash.KlashCore.realtimeDown,
+                               total: Klash.KlashCore.totalDown } ]
 
-                    Layout.fillWidth: true
-                    spacing: 2
-                    Label { opacity: 0.6; text: modelData.arrow + " " + modelData.label }
-                    Label { font.pointSize: 13; font.weight: Font.Bold
-                            text: Klash.KlashTheme.formatBytes(modelData.rate) + "/s" }
-                    Label { opacity: 0.6; font.pointSize: 9
-                            text: qsTr("total %1").arg(Klash.KlashTheme.formatBytes(modelData.total)) }
+                    ColumnLayout
+                    {
+                        required property var modelData
+
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        spacing: 2
+                        Label { opacity: 0.6; font.pointSize: 11
+                                text: modelData.arrow + " " + modelData.label }
+                        Label { font.pointSize: 17; font.weight: Font.DemiBold
+                                text: Klash.KlashTheme.formatBytes(modelData.rate) + "/s" }
+                        Label { opacity: 0.6; font.pointSize: 11
+                                text: qsTr("%1 total").arg(Klash.KlashTheme.formatBytes(modelData.total)) }
+                    }
                 }
             }
         }
 
         // ---- Quick proxies: active group selection ----
+        // GLOBAL only routes traffic in Global mode; listed otherwise it
+        // invites picking a node that has no effect. The core lists it last.
         Label
         {
-            visible: _groupsModel.count > 0
+            visible: control.visibleGroups > 0
+            Layout.topMargin: 4
             font.weight: Font.Bold
             text: qsTr("Proxy groups")
         }
+
+        ColumnLayout
+        {
+            Layout.fillWidth: true
+            visible: control.visibleGroups > 0
+            spacing: 0
 
         Repeater
         {
             model: Klash.ProxiesModel { id: _groupsModel; groupsOnly: true }
 
-            delegate: ItemDelegate
+            delegate: ListRow
             {
                 required property var model
+                required property int index
+
+                readonly property bool isGlobal: model.name === "GLOBAL"
 
                 Layout.fillWidth: true
-                Layout.preferredHeight: 56
-                leftPadding: 0
-                rightPadding: 0
+                visible: !isGlobal || control.showGlobal
+                first: index === 0
+                last: index === control.visibleGroups - 1
+                title: model.name
+                titleBold: true
+                subtitle: model.now + "  ·  " + control.nodeCount(model.groupCount)
+                showChevron: true
 
-                contentItem: RowLayout
-                {
-                    spacing: 12
-
-                    ColumnLayout
-                    {
-                        Layout.fillWidth: true
-                        spacing: 2
-                        Label { text: model.name; font.weight: Font.DemiBold }
-                        Label
-                        {
-                            Layout.fillWidth: true
-                            opacity: 0.65
-                            font.pointSize: 10
-                            elide: Text.ElideRight
-                            text: model.now + "  ·  " + qsTr("%n node(s)", "", model.groupCount)
-                        }
-                    }
-
-                    // Disclosure affordance: the row opens the node list
-                    IconImage
-                    {
-                        source: "qrc:/org/maui/klash/mobile/icons/chevron.svg"
-                        sourceSize: Qt.size(18, 18)
-                        color: palette.windowText
-                        opacity: 0.45
-                    }
-                }
-
-                onClicked: _membersSheet.open(model.name)
+                onClicked: _membersSheet.openFor(model.name)
             }
+        }
         }
 
         Label
@@ -237,16 +248,16 @@ Pane
     }
     }
 
-    // Bottom sheet with the members of the tapped group (mobile pattern)
-    function openMembersSheet(group) { _membersSheet.open(group) }
-
+    // Sheet with the nodes of the tapped group
     Popup
     {
         id: _membersSheet
 
         property string groupName: ""
 
-        function open(group)
+        // Not named open(group): that shadowed Popup.open(), so the call
+        // inside recursed forever and the sheet never appeared
+        function openFor(group)
         {
             groupName = group
             _membersModel.group = group
@@ -254,60 +265,62 @@ Pane
         }
 
         anchors.centerIn: Overlay.overlay
-        width: Math.min(control.width - 24, 420)
-        height: Math.min(control.height - 48, 520)
+        width: Math.min(control.width, 440)
+        height: Math.min(_sheetColumn.implicitHeight + topPadding + bottomPadding,
+                         control.height - 48)
         modal: true
+        padding: 16
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
-        ListView
+        background: Rectangle
         {
+            radius: 14
+            color: palette.window
+        }
+
+        ColumnLayout
+        {
+            id: _sheetColumn
+
             anchors.fill: parent
-            model: Klash.ProxyGroupModel { id: _membersModel }
+            spacing: 12
 
-            delegate: ItemDelegate
+            Label
             {
-                required property var model
-                required property int index
+                Layout.fillWidth: true
+                font.pointSize: 17
+                font.weight: Font.Bold
+                elide: Text.ElideRight
+                text: _membersSheet.groupName
+            }
 
-                width: ListView.view.width
-                height: 56
-                highlighted: model.name === _membersModel.now
+            ListView
+            {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                implicitHeight: contentHeight
+                clip: true
+                model: Klash.ProxyGroupModel { id: _membersModel }
 
-                contentItem: RowLayout
+                delegate: NodeRow
                 {
-                    spacing: 12
+                    required property var model
+                    required property int index
 
-                    ColumnLayout
+                    width: ListView.view.width
+                    first: index === 0
+                    last: index === ListView.view.count - 1
+                    title: model.name
+                    typeString: model.typeString
+                    supportUdp: model.supportUdp
+                    delay: model.delay
+                    selected: model.name === _membersModel.now
+
+                    onClicked:
                     {
-                        Layout.fillWidth: true
-                        spacing: 2
-                        Label { text: model.name + (model.supportUdp ? "  ·  UDP" : "") }
-                        Label { opacity: 0.6; font.pointSize: 9; text: model.typeString }
+                        if (!Klash.KlashCore.selectProxy(_membersSheet.groupName, model.name))
+                            root.notifyError(qsTr("Failed to select %1").arg(model.name))
                     }
-
-                    Rectangle
-                    {
-                        radius: 12
-                        width: 80
-                        height: 26
-                        color: Klash.KlashTheme.delayColor(model.delay)
-
-                        Label
-                        {
-                            anchors.centerIn: parent
-                            color: "white"
-                            font.pointSize: 9
-                            font.weight: Font.Bold
-                            text: model.delay > 0 ? model.delay + " ms"
-                                : (model.delay < 0 ? qsTr("timeout") : "—")
-                        }
-                    }
-                }
-
-                onClicked:
-                {
-                    if (!Klash.KlashCore.selectProxy(_membersSheet.groupName, model.name))
-                        root.notifyError(qsTr("Failed to select %1").arg(model.name))
                 }
             }
         }

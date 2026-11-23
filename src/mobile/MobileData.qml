@@ -94,7 +94,8 @@ Pane
                         Layout.fillWidth: true
                         visible: _connProxy.count > 0
                         opacity: 0.6
-                        text: qsTr("%n active connection(s)", "", _connProxy.count)
+                        text: _connProxy.count === 1 ? qsTr("1 active connection")
+                              : qsTr("%1 active connections").arg(_connProxy.count)
                     }
 
                     EmptyState
@@ -117,7 +118,7 @@ Pane
                         clip: true
                         model: _connProxy
 
-                        delegate: ItemDelegate
+                        delegate: ListRow
                         {
                             id: _connDelegate
 
@@ -125,59 +126,38 @@ Pane
                             required property int index
 
                             width: ListView.view.width
+                            first: index === 0
+                            last: index === ListView.view.count - 1
+                            rightPadding: 4
+                            title: model.host
+                            subtitle: model.network.toUpperCase() + "  ·  " + model.chains
+                                      + (model.rule.length > 0 ? "  ·  " + model.rule : "")
 
-                            leftPadding: 0
-
-                            rightPadding: 0
-                            height: 64
-
-                            contentItem: RowLayout
+                            Label
                             {
-                                spacing: 8
+                                anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+                                opacity: 0.6
+                                font.pointSize: 11
+                                horizontalAlignment: Text.AlignRight
+                                text: "↑ " + Klash.KlashTheme.formatBytes(_connDelegate.model.upload)
+                                      + "\n↓ " + Klash.KlashTheme.formatBytes(_connDelegate.model.download)
+                            }
 
-                                ColumnLayout
+                            ToolButton
+                            {
+                                // Icon-only: the label would squeeze the host
+                                // (theme icons do not exist on mobile, so a
+                                // glyph stands in)
+                                width: 44
+                                height: 44
+                                text: "×"
+                                font.pointSize: 17
+                                opacity: 0.5
+                                Accessible.name: qsTr("Close connection")
+                                onClicked:
                                 {
-                                    Layout.fillWidth: true
-                                    spacing: 2
-
-                                    Label { text: _connDelegate.model.host + "  ·  " + _connDelegate.model.network.toUpperCase() }
-                                    Label
-                                    {
-                                        opacity: 0.6
-                                        font.pointSize: 9
-                                        elide: Text.ElideMiddle
-                                        Layout.fillWidth: true
-                                        text: _connDelegate.model.chains
-                                              + (_connDelegate.model.rule.length > 0 ? "  ·  " + _connDelegate.model.rule : "")
-                                    }
-                                }
-
-                                Label
-                                {
-                                    opacity: 0.6
-                                    font.pointSize: 9
-                                    horizontalAlignment: Text.AlignRight
-                                    text: "↑ " + Klash.KlashTheme.formatBytes(_connDelegate.model.upload)
-                                          + "\n↓ " + Klash.KlashTheme.formatBytes(_connDelegate.model.download)
-                                }
-
-                                ToolButton
-                                {
-                                    // Icon-only: the label would squeeze the
-                                    // host column (theme icons do not exist
-                                    // on mobile, so a glyph stands in)
-                                    Layout.preferredWidth: 48
-                                    Layout.preferredHeight: 48
-                                    text: "×"
-                                    font.pointSize: 16
-                                    Accessible.name: qsTr("Close connection")
-                                    ToolTip.visible: hovered
-                                    ToolTip.text: qsTr("Close connection")
-                                    onClicked:
-                                    {
-                                        _connModel.closeConnection(_connDelegate.model.id)
-                                        root.notify(qsTr("Connection closed"))
-                                    }
+                                    _connModel.closeConnection(_connDelegate.model.id)
+                                    root.notify(qsTr("Connection closed"))
                                 }
                             }
                         }
@@ -213,8 +193,11 @@ Pane
 
                         Item { Layout.fillWidth: true }
 
-                        Button
+                        // A plain text action: clearing the view is secondary
+                        ToolButton
                         {
+                            palette.buttonText: control.palette.accent
+                            font.pointSize: 13
                             text: qsTr("Clear")
                             enabled: Klash.Logs.count > 0
                             onClicked:
@@ -262,11 +245,15 @@ Pane
                     }
                 }
 
-                Button
+                // Floating pill over the log, the same family as the other
+                // call-to-action buttons
+                ActionButton
                 {
                     anchors.bottom: parent.bottom
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.bottomMargin: 12
+                    implicitHeight: 36
+                    font.pointSize: 12
                     visible: !_logsTab.followTail && Klash.Logs.count > 0
                     text: qsTr("Jump to end")
                     onClicked:
@@ -331,7 +318,7 @@ Pane
                         Layout.fillWidth: true
                         visible: _rulesProxy.count > 0
                         opacity: 0.6
-                        text: qsTr("%n rule(s)", "", _rulesProxy.count)
+                        text: _rulesProxy.count === 1 ? qsTr("1 rule") : qsTr("%1 rules").arg(_rulesProxy.count)
                     }
 
                     EmptyState
@@ -354,32 +341,17 @@ Pane
                         clip: true
                         model: _rulesProxy
 
-                        delegate: ItemDelegate
+                        delegate: ListRow
                         {
-                            id: _ruleDelegate
-
                             required property var model
                             required property int index
 
                             width: ListView.view.width
-
-                            leftPadding: 0
-
-                            rightPadding: 0
-                            height: 56
-
-                            contentItem: ColumnLayout
-                            {
-                                spacing: 2
-
-                                Label { text: _ruleDelegate.model.payload.length > 0 ? _ruleDelegate.model.payload : "—" }
-                                Label
-                                {
-                                    opacity: 0.6
-                                    font.pointSize: 9
-                                    text: _ruleDelegate.model.type + "  →  " + _ruleDelegate.model.proxy
-                                }
-                            }
+                            first: index === 0
+                            last: index === ListView.view.count - 1
+                            // MATCH has no payload: it is the catch-all
+                            title: model.payload.length > 0 ? model.payload : qsTr("Everything else")
+                            subtitle: model.type + "  →  " + model.proxy
                         }
                     }
                 }

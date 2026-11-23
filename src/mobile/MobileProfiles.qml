@@ -34,7 +34,7 @@ Pane
 
     function formatDate(secs)
     {
-        return secs > 0 ? new Date(secs * 1000).toLocaleDateString() : ""
+        return secs > 0 ? new Date(secs * 1000).toLocaleDateString(Qt.locale(), Locale.ShortFormat) : ""
     }
 
     ColumnLayout
@@ -47,7 +47,8 @@ Pane
             visible: Klash.Profiles.profiles.length > 0
             topPadding: 8
             opacity: 0.6
-            text: qsTr("%n profile(s)", "", Klash.Profiles.profiles.length)
+            text: Klash.Profiles.profiles.length === 1 ? qsTr("1 profile")
+                  : qsTr("%1 profiles").arg(Klash.Profiles.profiles.length)
         }
 
         // No profile: the core runs the built-in config, which sends
@@ -72,111 +73,78 @@ Pane
                        (a, b) => (b.id === Klash.Profiles.activeProfile) - (a.id === Klash.Profiles.activeProfile))
             clip: true
 
-            delegate: ItemDelegate
+            delegate: ListRow
             {
                 id: _profileDelegate
 
                 required property var modelData
                 required property int index
 
-                width: ListView.view ? ListView.view.width : 0
-
-                leftPadding: 0
-
-                rightPadding: 0
-                height: 72
-
                 readonly property bool active: modelData.id === Klash.Profiles.activeProfile
+                readonly property real usedRatio: modelData.total > 0
+                    ? (modelData.download + modelData.upload) / modelData.total : 0
+                readonly property bool expiringSoon: modelData.expire > 0
+                    && modelData.expire * 1000 - Date.now() < 7 * 24 * 3600 * 1000
+
+                width: ListView.view ? ListView.view.width : 0
+                first: index === 0
+                last: index === ListView.view.count - 1
+                title: modelData.name
+                titleBold: active
+                titleColor: active ? palette.accent : palette.windowText
+                checkmark: active
+                // Keep the ⋯ buttons in one column whichever row is active
+                reserveCheckmark: true
+                subtitle: control.sourceLabel(modelData.source)
+                          + "  ·  " + qsTr("updated %1").arg(control.formatDate(modelData.updated))
+                detail: modelData.total > 0
+                        ? qsTr("%1 of %2 used").arg(Klash.KlashTheme.formatBytes(modelData.download + modelData.upload))
+                                               .arg(Klash.KlashTheme.formatBytes(modelData.total))
+                          + (modelData.expire > 0
+                             ? "  ·  " + qsTr("expires %1").arg(control.formatDate(modelData.expire))
+                             : "")
+                        : ""
+                // Only a quota close to its end deserves a warning color
+                detailColor: usedRatio >= 0.9 || expiringSoon ? Klash.KlashTheme.warningColor
+                                                              : palette.windowText
 
                 Accessible.name: modelData.name + (active ? ", " + qsTr("active") : "")
 
-                contentItem: RowLayout
+                // Row-level overflow menu with a 44pt touch target
+                ToolButton
                 {
-                    spacing: 12
+                    width: 44
+                    height: 44
+                    text: "⋯"
+                    palette.buttonText: control.palette.accent
+                    Accessible.name: qsTr("More actions for %1").arg(_profileDelegate.title)
+                    onClicked: _profileMenu.open()
 
-                    // Active marker: a check in the accent color, empty
-                    // space for the others so names stay aligned
-                    Item
+                    Menu
                     {
-                        Layout.preferredWidth: 20
-                        Layout.preferredHeight: 20
+                        id: _profileMenu
 
-                        IconImage
+                        // Right-aligned under the button, inside the window
+                        x: parent.width - width
+                        y: parent.height
+
+                        MenuItem
                         {
-                            anchors.fill: parent
-                            visible: _profileDelegate.active
-                            source: "qrc:/org/maui/klash/mobile/icons/check.svg"
-                            sourceSize: Qt.size(20, 20)
-                            color: Klash.KlashTheme.interactiveColor
-                        }
-                    }
-
-                    ColumnLayout
-                    {
-                        Layout.fillWidth: true
-                        spacing: 2
-
-                        Label
-                        {
-                            Layout.fillWidth: true
-                            elide: Text.ElideRight
-                            font.weight: _profileDelegate.active ? Font.Bold : Font.Normal
-                            color: _profileDelegate.active ? Klash.KlashTheme.interactiveColor
-                                                           : palette.windowText
-                            text: modelData.name
+                            visible: _profileDelegate.modelData.source.startsWith("http")
+                            height: visible ? implicitHeight : 0
+                            text: qsTr("Update")
+                            onTriggered: Klash.Profiles.updateProfile(_profileDelegate.modelData.id)
                         }
 
-                        Label
+                        MenuItem
                         {
-                            opacity: 0.6
-                            font.pointSize: 10
-                            elide: Text.ElideMiddle
-                            Layout.fillWidth: true
-                            text: control.sourceLabel(modelData.source)
-                                  + "  ·  " + qsTr("updated %1").arg(control.formatDate(modelData.updated))
-                        }
-
-                        Label
-                        {
-                            visible: modelData.total > 0
-                            font.pointSize: 9
-                            color: Klash.KlashTheme.warningColor
-                            text: Klash.KlashTheme.formatBytes(modelData.download + modelData.upload)
-                                  + " / " + Klash.KlashTheme.formatBytes(modelData.total)
-                                  + (modelData.expire > 0
-                                     ? "  ·  " + qsTr("expires %1").arg(control.formatDate(modelData.expire))
-                                     : "")
-                        }
-                    }
-
-                    // Row-level overflow menu with 48dp touch target
-                    // (docs/UX.md §5)
-                    ToolButton
-                    {
-                        width: 48
-                        height: 48
-                        text: "⋯"
-                        onClicked: _profileMenu.open()
-
-                        Menu
-                        {
-                            id: _profileMenu
-
-                            y: parent.height
-
-                            MenuItem
-                            {
-                                visible: modelData.source.startsWith("http")
-                                height: visible ? implicitHeight : 0
-                                text: qsTr("Update")
-                                onTriggered: Klash.Profiles.updateProfile(modelData.id)
-                            }
-
-                            MenuItem
-                            {
-                                text: qsTr("Remove")
-                                onTriggered: _removeDialog.openFor(modelData.id, modelData.name)
-                            }
+                            text: qsTr("Remove")
+                            // Destructive: red, as the system menus show it
+                            palette.windowText: Klash.KlashTheme.errorColor
+                            palette.text: Klash.KlashTheme.errorColor
+                            palette.buttonText: Klash.KlashTheme.errorColor
+                            onTriggered: _removeDialog.openFor(_profileDelegate.modelData.id,
+                                                               _profileDelegate.modelData.name)
                         }
                     }
                 }
@@ -261,38 +229,48 @@ Pane
         width: Math.min(parent ? parent.width - 32 : 360, 360)
         modal: true
         title: qsTr("Remove profile")
+        onAccepted: Klash.Profiles.removeProfile(profileId)
 
-        ColumnLayout
+        // Wrap at words: WrapAnywhere split "and" into "an / d"
+        Label
         {
-            width: parent.width
-            spacing: 8
+            // From the fixed dialog width, not availableWidth (a binding loop
+            // through the style's implicit size)
+            width: _removeDialog.width - _removeDialog.leftPadding - _removeDialog.rightPadding
+            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+            text: _removeDialog.isActive
+                  ? qsTr("Delete %1? It is the active profile and the core will fall back to no configuration.").arg(_removeDialog.profileName)
+                  : qsTr("Delete %1? The configuration file will be removed from disk.").arg(_removeDialog.profileName)
+        }
 
-            Label
+        // The dialog's own footer, so the style lays the buttons out as an
+        // alert: two equal text buttons, the destructive one in red
+        footer: DialogButtonBox
+        {
+            Button
             {
-                Layout.fillWidth: true
-                wrapMode: Text.WrapAnywhere
-                text: _removeDialog.isActive
-                      ? qsTr("Delete %1? It is the active profile and the core will fall back to no configuration.").arg(_removeDialog.profileName)
-                      : qsTr("Delete %1? The configuration file will be removed from disk.").arg(_removeDialog.profileName)
+                flat: true
+                text: qsTr("Cancel")
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
             }
 
-            DialogButtonBox
+            // AcceptRole puts it after Cancel (Cancel leads, as on iOS);
+            // the style ignores palette colors here, so the label is
+            // drawn red directly
+            Button
             {
-                Button
+                id: _removeButton
+                flat: true
+                text: qsTr("Remove")
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+                contentItem: Label
                 {
-                    text: qsTr("Cancel")
-                    flat: true
-                    onClicked: _removeDialog.reject()
-                }
-
-                Button
-                {
-                    text: qsTr("Remove")
-                    onClicked:
-                    {
-                        Klash.Profiles.removeProfile(_removeDialog.profileId)
-                        _removeDialog.accept()
-                    }
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    font.pointSize: _removeButton.font.pointSize
+                    font.weight: Font.DemiBold
+                    color: Klash.KlashTheme.errorColor
+                    text: _removeButton.text
                 }
             }
         }
