@@ -6,13 +6,17 @@
 
 #include "RulesModel.h"
 
-#include <cstdlib>
 
-#include "clash.h"
+#include "KlashCore.h"
+#include "KlashCoreClient.h"
 
 RulesModel::RulesModel(QObject *parent)
     : QAbstractListModel(parent)
 {
+    // Rules only change when another config is loaded
+    connect(KlashCore::instance(), &KlashCore::coreStarted, this, &RulesModel::refresh);
+    connect(KlashCore::instance(), &KlashCore::configReloaded, this, &RulesModel::refresh);
+    connect(KlashCore::instance(), &KlashCore::coreStopped, this, &RulesModel::refresh);
 }
 
 int RulesModel::rowCount(const QModelIndex &parent) const
@@ -55,34 +59,22 @@ int RulesModel::count() const
 
 void RulesModel::refresh()
 {
+    const QVector<KlashRule> rules = KlashCore::instance()->coreRunning()
+        ? KlashCoreClient::instance()->rules()
+        : QVector<KlashRule>{};
+
     beginResetModel();
-
-    forceUpdateRules();
-    const int total = static_cast<int>(getRulesCount());
-
     m_types.clear();
     m_payloads.clear();
     m_proxies.clear();
-    m_types.reserve(total);
-    m_payloads.reserve(total);
-    m_proxies.reserve(total);
-
-    for (int i = 0; i < total; ++i) {
-        uint64_t idx = static_cast<uint64_t>(i);
-
-        char *value = getRuleTypeStringAt(&idx);
-        m_types.append(QString::fromUtf8(value));
-        free(value);
-
-        value = getRulePayloadAt(&idx);
-        m_payloads.append(QString::fromUtf8(value));
-        free(value);
-
-        value = getRuleProxyAt(&idx);
-        m_proxies.append(QString::fromUtf8(value));
-        free(value);
+    m_types.reserve(rules.size());
+    m_payloads.reserve(rules.size());
+    m_proxies.reserve(rules.size());
+    for (const KlashRule &rule : rules) {
+        m_types.append(rule.type);
+        m_payloads.append(rule.payload);
+        m_proxies.append(rule.proxy);
     }
-
     endResetModel();
     Q_EMIT countChanged();
 }

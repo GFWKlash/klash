@@ -8,13 +8,13 @@
 
 #include <QAbstractListModel>
 #include <QTimer>
-#include <QVariantMap>
 #include <QVector>
 
-/*
- * Live list of the core's active connections, polled from the C-ABI
- * connections snapshot. Rows can be closed by id.
- */
+#include "KlashCoreClient.h"
+
+// Active connections, newest first. Each poll is merged into the current
+// rows by connection id (insert / remove / dataChanged), never a reset, so
+// a view keeps its scroll position and selection while it updates.
 class ConnectionsModel : public QAbstractListModel
 {
     Q_OBJECT
@@ -33,7 +33,8 @@ public:
         RuleRole,
         UploadRole,
         DownloadRole,
-        StartRole
+        StartRole,
+        ProcessRole
     };
 
     explicit ConnectionsModel(QObject *parent = nullptr);
@@ -48,6 +49,10 @@ public:
 
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void closeConnection(const QString &id);
+    Q_INVOKABLE void closeAll();
+
+    // Merge a new snapshot into the rows (public for tests)
+    void merge(const QVector<KlashConnection> &next);
 
 signals:
     void countChanged();
@@ -55,5 +60,5 @@ signals:
 
 private:
     QTimer m_pollTimer;
-    QVector<QVariantMap> m_connections;
+    QVector<KlashConnection> m_rows;
 };

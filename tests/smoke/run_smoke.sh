@@ -29,7 +29,7 @@ echo "[smoke] compiling smoke_test.c..."
 clang "$TESTS_DIR/smoke_test.c" "$CLASH_DIR/clash.a" \
     -I "$CLASH_DIR" \
     -o "$BUILD_DIR/klash_smoke" \
-    -lpthread -ldl $EXTRA_LDFLAGS
+    -lpthread -ldl -lresolv $EXTRA_LDFLAGS
 
 echo "[smoke] fresh scratch home: $SMOKE_HOME"
 rm -rf "$SMOKE_HOME"

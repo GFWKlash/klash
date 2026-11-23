@@ -10,29 +10,26 @@
 #include <QDebug>
 #include <QDir>
 #include <QFile>
-#include <QJsonDocument>
 #include <QJsonObject>
 #include <QMetaObject>
 #include <QtConcurrent/QtConcurrentRun>
 
-#include <cstdlib>
-
-#include "clash.h"
 #include "SystemProxyHelper.h"
+#if defined(Q_OS_MAC) && !defined(Q_OS_IOS)
 #include "MacOSDesktopProxyHelper.h"
+#elif defined(Q_OS_UNIX) && !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
 #include "UnixDesktopProxyHelper.h"
+#endif
 
 namespace
 {
 
 // Minimal config written on first run so the core has something to load;
-// users import their real profiles from the Profiles page later (M5).
+// users import their real profiles from the Profiles page.
 const char *DEFAULT_CONFIG = R"(mixed-port: 7890
 allow-lan: false
 mode: rule
 log-level: info
-profile:
-  store-selected: true
 rules:
   - MATCH,DIRECT
 )";
@@ -51,11 +48,9 @@ bool ensureConfigExists(const QString &path)
     return true;
 }
 
-// The cgo header emits GoUint64* on some platforms and uint64_t* on
-// others; uint64_t aliases to the same type on every one of them
-uint64_t *upArg(qint64 *v)
+KlashCoreClient *client()
 {
-    return reinterpret_cast<uint64_t *>(v);
+    return KlashCoreClient::instance();
 }
 
 } // namespace
@@ -72,7 +67,8 @@ KlashCore::KlashCore(QObject *parent)
 #elif defined(Q_OS_UNIX) && !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
     m_systemProxyHelper = new UnixDesktopProxyHelper();
 #endif
-// Android / iOS: no system-wide proxy API, the helper stays null
+    // Android / iOS: no system-wide proxy API, the helper stays null; the
+    // VPN (TUN) path covers system traffic there
 
     if (m_systemProxyHelper) {
         // A previous session set the OS proxy and never cleared it (crash,
@@ -94,14 +90,6 @@ KlashCore::KlashCore(QObject *parent)
         }
     }
 
-    char *version = getClashVersion();
-    m_coreVersion = QString::fromUtf8(version);
-    free(version);
-
-    char *configPath = getClashConfigPath();
-    m_configPath = QString::fromUtf8(configPath);
-    free(configPath);
-
     connect(&m_trafficTimer, &QTimer::timeout, this, &KlashCore::updateTraffic);
 
     // System proxy follows the core lifecycle when enabled
@@ -115,6 +103,16 @@ KlashCore *KlashCore::instance()
     return &core;
 }
 
+void KlashCore::initialize(const QString &homeDir)
+{
+    QDir().mkpath(homeDir);
+    const QString error = client()->init(homeDir, &m_configPath);
+    if (!error.isEmpty()) {
+        qWarning() << "[Klash] core init failed:" << error;
+    }
+    m_coreVersion = client()->version();
+}
+
 bool KlashCore::coreRunning() const
 {
     return m_coreRunning;
@@ -123,6 +121,11 @@ bool KlashCore::coreRunning() const
 bool KlashCore::coreStarting() const
 {
     return m_coreStarting;
+}
+
+bool KlashCore::tunActive() const
+{
+    return m_tunActive;
 }
 
 QString KlashCore::coreVersion() const
@@ -137,69 +140,52 @@ QString KlashCore::configPath() const
 
 int KlashCore::mode() const
 {
-    return m_mode;
+    return m_general.mode;
 }
 
 int KlashCore::mixedPort() const
 {
-    return m_mixedPort;
+    return m_general.mixedPort;
 }
 
 int KlashCore::httpPort() const
 {
-    uint16_t port = 0;
-    getConfigHTTPPort(&port);
-    return static_cast<int>(port);
+    return m_general.httpPort;
 }
 
 int KlashCore::socksPort() const
 {
-    uint16_t port = 0;
-    getConfigSocksPort(&port);
-    return static_cast<int>(port);
+    return m_general.socksPort;
 }
 
 int KlashCore::redirPort() const
 {
-    uint16_t port = 0;
-    getConfigRedirPort(&port);
-    return static_cast<int>(port);
+    return m_general.redirPort;
 }
 
 int KlashCore::tproxyPort() const
 {
-    uint16_t port = 0;
-    getConfigTProxyPort(&port);
-    return static_cast<int>(port);
+    return m_general.tproxyPort;
 }
 
 bool KlashCore::ipv6() const
 {
-    int32_t enabled = 0;
-    getConfigEnableIPv6(&enabled);
-    return enabled != 0;
+    return m_general.ipv6;
 }
 
 bool KlashCore::allowLan() const
 {
-    int32_t allowed = 0;
-    getConfigAllowLan(&allowed);
-    return allowed != 0;
+    return m_general.allowLan;
 }
 
 QString KlashCore::boundAddress() const
 {
-    char *value = getConfigBoundAddress();
-    const QString address = QString::fromUtf8(value);
-    free(value);
-    return address;
+    return m_general.bindAddress;
 }
 
 int KlashCore::logLevel() const
 {
-    int32_t level = -1;
-    getConfigLogLevel(&level);
-    return static_cast<int>(level);
+    return m_general.logLevel;
 }
 
 bool KlashCore::startCoreAtLaunch() const
@@ -218,34 +204,24 @@ void KlashCore::setStartCoreAtLaunch(bool enabled)
     Q_EMIT startCoreAtLaunchChanged();
 }
 
-QString KlashCore::externalController() const
-{
-    return m_externalController;
-}
-
-QString KlashCore::secret() const
-{
-    return m_secret;
-}
-
 qint64 KlashCore::realtimeUp() const
 {
-    return m_realtimeUp;
+    return m_traffic.up;
 }
 
 qint64 KlashCore::realtimeDown() const
 {
-    return m_realtimeDown;
+    return m_traffic.down;
 }
 
 qint64 KlashCore::totalUp() const
 {
-    return m_totalUp;
+    return m_traffic.totalUp;
 }
 
 qint64 KlashCore::totalDown() const
 {
-    return m_totalDown;
+    return m_traffic.totalDown;
 }
 
 QString KlashCore::lastError() const
@@ -280,43 +256,50 @@ void KlashCore::setLastError(const QString &error)
     Q_EMIT lastErrorChanged();
 }
 
-void KlashCore::readModeFromCore()
+void KlashCore::setGeneral(const KlashGeneral &general)
 {
-    int32_t mode = -1;
-    getConfigTunnelMode(&mode);
-    if (mode >= 0 && m_mode != static_cast<int>(mode)) {
-        m_mode = static_cast<int>(mode);
+    const KlashGeneral old = m_general;
+    m_general = general;
+
+    if (old.mode != general.mode) {
         Q_EMIT modeChanged();
+    }
+    if (old.mixedPort != general.mixedPort || old.httpPort != general.httpPort
+        || old.socksPort != general.socksPort || old.redirPort != general.redirPort
+        || old.tproxyPort != general.tproxyPort) {
+        Q_EMIT portsChanged();
+    }
+    if (old.ipv6 != general.ipv6 || old.allowLan != general.allowLan
+        || old.bindAddress != general.bindAddress || old.logLevel != general.logLevel) {
+        Q_EMIT coreSettingsChanged();
     }
 }
 
-void KlashCore::readPortsFromCore()
+void KlashCore::patch(const QJsonObject &fields)
 {
-    uint16_t mixed = 0;
-    getConfigMixedPort(&mixed);
-    if (m_mixedPort != static_cast<int>(mixed)) {
-        m_mixedPort = static_cast<int>(mixed);
+    QString error;
+    const KlashGeneral general = client()->patch(fields, &error);
+    if (!error.isEmpty()) {
+        setLastError(error);
+        // Re-emit so bound controls snap back to the real value
         Q_EMIT portsChanged();
+        Q_EMIT coreSettingsChanged();
+        Q_EMIT modeChanged();
+        return;
     }
+    setGeneral(general);
 }
 
 void KlashCore::updateTraffic()
 {
-    qint64 up = 0;
-    qint64 down = 0;
-    getRealtimeTrafficStatistic(upArg(&up), upArg(&down));
-    if (m_realtimeUp != up || m_realtimeDown != down) {
-        m_realtimeUp = up;
-        m_realtimeDown = down;
+    const KlashTraffic t = client()->traffic();
+    const bool realtime = t.up != m_traffic.up || t.down != m_traffic.down;
+    const bool total = t.totalUp != m_traffic.totalUp || t.totalDown != m_traffic.totalDown;
+    m_traffic = t;
+    if (realtime) {
         Q_EMIT realtimeTrafficChanged();
     }
-
-    qint64 totalU = 0;
-    qint64 totalD = 0;
-    getTotalTrafficStatistic(upArg(&totalU), upArg(&totalD));
-    if (m_totalUp != totalU || m_totalDown != totalD) {
-        m_totalUp = totalU;
-        m_totalDown = totalD;
+    if (total) {
         Q_EMIT totalTrafficChanged();
     }
 }
@@ -326,7 +309,22 @@ void KlashCore::setConfigOverride(const QString &path)
     m_configOverride = path;
 }
 
+QString KlashCore::configOverride() const
+{
+    return m_configOverride;
+}
+
 void KlashCore::startCore()
+{
+    start(0);
+}
+
+void KlashCore::startCoreWithTun(int tunFd)
+{
+    start(tunFd);
+}
+
+void KlashCore::start(int tunFd)
 {
     if (m_coreRunning || m_coreStarting) {
         return;
@@ -340,65 +338,37 @@ void KlashCore::startCore()
     const bool useDefaultConfig = m_configOverride.isEmpty();
     const QString configFile = useDefaultConfig ? m_configPath : m_configOverride;
 
-    (void)QtConcurrent::run([this, useDefaultConfig, configFile]() {
-        // initClashCore() must have been called first (done in main()).
+    (void)QtConcurrent::run([this, useDefaultConfig, configFile, tunFd]() {
         if (useDefaultConfig) {
             ensureConfigExists(configFile);
         }
-        setClashConfigFile(configFile.toUtf8().data());
-
-        // checkConfig = true lets the core pick free ports when the
-        // configured ones are busy; allowLan = false
-        char *resultString = run(true, false);
-        const QString result = QString::fromUtf8(resultString);
-        free(resultString);
-        qDebug() << "[Klash] worker: run() result:" << result.left(60);
-
-        bool ok = false;
-        QString controller;
-        QString secret;
-        int requestedMixedPort = 0;
-        int actualMixedPort = 0;
-        const QJsonDocument doc = QJsonDocument::fromJson(result.toUtf8());
-        if (doc.isObject()) {
-            const QJsonObject obj = doc.object();
-            if (obj.contains(QStringLiteral("externalController"))) {
-                controller = obj.value(QStringLiteral("externalController")).toString();
-                secret = obj.value(QStringLiteral("secret")).toString();
-                requestedMixedPort = obj.value(QStringLiteral("requestedMixedPort")).toInt();
-                actualMixedPort = obj.value(QStringLiteral("mixedPort")).toInt();
-                ok = true;
-            }
-        }
+        // Let the core pick a nearby port when the configured one is busy
+        const KlashStartResult result = client()->start(configFile, true, tunFd);
+        const KlashGeneral general = result.error.isEmpty() ? client()->general() : KlashGeneral{};
+        const QVector<KlashProxy> proxies = result.error.isEmpty() ? client()->proxies() : QVector<KlashProxy>{};
 
         QMetaObject::invokeMethod(
             this,
-            [this, ok, controller, secret, result, requestedMixedPort, actualMixedPort]() {
+            [this, result, general, proxies, tunFd]() {
                 setCoreStarting(false);
-                if (!ok) {
-                    setLastError(result);
-                    Q_EMIT coreStartFailed(result);
+                if (!result.error.isEmpty()) {
+                    setLastError(result.error);
+                    Q_EMIT coreStartFailed(result.error);
                     return;
                 }
 
-                m_externalController = controller;
-                m_secret = secret;
-                Q_EMIT externalControllerChanged();
-                qDebug() << "[Klash] Core started, controller:" << controller;
-
-                forceUpdateGeneralConfig();
-                readModeFromCore();
-                readPortsFromCore();
-
+                setGeneral(general);
+                setProxies(proxies);
+                m_tunActive = tunFd > 0;
                 setCoreRunning(true);
                 m_trafficTimer.start(1000);
                 Q_EMIT coreStarted();
 
-                if (requestedMixedPort > 0 && actualMixedPort > 0
-                    && requestedMixedPort != actualMixedPort) {
-                    qWarning() << "[Klash] Mixed port" << requestedMixedPort
-                               << "is busy, core bound" << actualMixedPort;
-                    Q_EMIT mixedPortFallback(requestedMixedPort, actualMixedPort);
+                if (result.requestedMixedPort > 0 && result.mixedPort > 0
+                    && result.requestedMixedPort != result.mixedPort) {
+                    qWarning() << "[Klash] Mixed port" << result.requestedMixedPort
+                               << "is busy, core bound" << result.mixedPort;
+                    Q_EMIT mixedPortFallback(result.requestedMixedPort, result.mixedPort);
                 }
             },
             Qt::QueuedConnection);
@@ -414,18 +384,20 @@ void KlashCore::stopCore()
     setCoreStarting(true);
 
     (void)QtConcurrent::run([this]() {
-        stopClashCore();
+        client()->stop();
 
         QMetaObject::invokeMethod(
             this,
             [this]() {
                 setCoreStarting(false);
+                m_tunActive = false;
                 setCoreRunning(false);
                 m_trafficTimer.stop();
 
-                m_realtimeUp = 0;
-                m_realtimeDown = 0;
+                m_traffic.up = 0;
+                m_traffic.down = 0;
                 Q_EMIT realtimeTrafficChanged();
+                setProxies({});
 
                 Q_EMIT coreStopped();
             },
@@ -433,23 +405,59 @@ void KlashCore::stopCore()
     });
 }
 
+void KlashCore::attachRunningCore(bool tun)
+{
+    setCoreStarting(false);
+    setLastError({});
+    setGeneral(client()->general());
+    m_tunActive = tun;
+    // refreshProxies only reads from a running core: mark it first
+    setCoreRunning(true);
+    refreshProxies();
+    m_trafficTimer.start(1000);
+    Q_EMIT coreStarted();
+}
+
+void KlashCore::detachCore()
+{
+    if (!m_coreRunning && !m_coreStarting) {
+        return;
+    }
+    setCoreStarting(false);
+    m_tunActive = false;
+    setCoreRunning(false);
+    m_trafficTimer.stop();
+    m_traffic.up = 0;
+    m_traffic.down = 0;
+    Q_EMIT realtimeTrafficChanged();
+    setProxies({});
+    Q_EMIT coreStopped();
+}
+
+QString KlashCore::reloadConfig(const QString &path)
+{
+    if (!m_coreRunning) {
+        return {};
+    }
+    const QString error = client()->reload(path);
+    if (!error.isEmpty()) {
+        return error;
+    }
+    setGeneral(client()->general());
+    refreshProxies();
+    Q_EMIT configReloaded();
+    return {};
+}
+
 bool KlashCore::setMode(int mode)
 {
-    int32_t coreMode = static_cast<int32_t>(mode);
-    const bool changed = setConfigTunnelMode(&coreMode);
-    if (m_mode != static_cast<int>(coreMode)) {
-        m_mode = static_cast<int>(coreMode);
-        Q_EMIT modeChanged();
-    }
-    return changed;
+    patch({{QStringLiteral("mode"), mode}});
+    return m_general.mode == mode;
 }
 
 void KlashCore::setMixedPort(int port)
 {
-    uint16_t value = static_cast<uint16_t>(port);
-    setConfigMixedPort(&value);
-    // Read back what the core actually bound
-    readPortsFromCore();
+    patch({{QStringLiteral("mixedPort"), port}});
     // The OS proxy must follow the new port
     if (m_systemProxyActive) {
         applySystemProxy();
@@ -458,59 +466,45 @@ void KlashCore::setMixedPort(int port)
 
 void KlashCore::setHttpPort(int port)
 {
-    uint16_t value = static_cast<uint16_t>(port);
-    setConfigHTTPPort(&value);
-    Q_EMIT portsChanged();
+    patch({{QStringLiteral("httpPort"), port}});
 }
 
 void KlashCore::setSocksPort(int port)
 {
-    uint16_t value = static_cast<uint16_t>(port);
-    setConfigSocksPort(&value);
-    Q_EMIT portsChanged();
+    patch({{QStringLiteral("socksPort"), port}});
 }
 
 void KlashCore::setRedirPort(int port)
 {
-    uint16_t value = static_cast<uint16_t>(port);
-    setConfigRedirPort(&value);
-    Q_EMIT portsChanged();
+    patch({{QStringLiteral("redirPort"), port}});
 }
 
 void KlashCore::setTproxyPort(int port)
 {
-    uint16_t value = static_cast<uint16_t>(port);
-    setConfigTProxyPort(&value);
-    Q_EMIT portsChanged();
+    patch({{QStringLiteral("tproxyPort"), port}});
 }
 
 void KlashCore::setIpv6(bool enabled)
 {
-    int32_t value = enabled ? 1 : 0;
-    setConfigEnableIPv6(&value);
-    Q_EMIT coreSettingsChanged();
+    patch({{QStringLiteral("ipv6"), enabled}});
 }
 
 void KlashCore::setAllowLan(bool allowed)
 {
-    int32_t value = allowed ? 1 : 0;
-    setConfigAllowLan(&value);
-    Q_EMIT coreSettingsChanged();
+    patch({{QStringLiteral("allowLan"), allowed}});
 }
 
 void KlashCore::setBoundAddress(const QString &address)
 {
-    QByteArray bytes = address.toUtf8();
-    setConfigBoundAddress(bytes.data());
-    Q_EMIT coreSettingsChanged();
+    patch({{QStringLiteral("bindAddress"), address}});
 }
 
 void KlashCore::setLogLevel(int level)
 {
-    int32_t value = static_cast<int32_t>(level);
-    setConfigLogLevel(&value);
-    Q_EMIT coreSettingsChanged();
+    patch({{QStringLiteral("logLevel"), level}});
 }
+
+// ---- system proxy ----
 
 bool KlashCore::systemProxyFollowsCore() const
 {
@@ -520,6 +514,11 @@ bool KlashCore::systemProxyFollowsCore() const
 bool KlashCore::systemProxyActive() const
 {
     return m_systemProxyActive;
+}
+
+bool KlashCore::systemProxySupported() const
+{
+    return m_systemProxyHelper != nullptr;
 }
 
 void KlashCore::setSystemProxyFollowsCore(bool follows)
@@ -545,7 +544,7 @@ bool KlashCore::applySystemProxy()
     if (!m_systemProxyHelper) {
         return false;
     }
-    const int port = m_mixedPort > 0 ? m_mixedPort : 7890;
+    const int port = m_general.mixedPort > 0 ? m_general.mixedPort : 7890;
     const bool ok = m_systemProxyHelper->startSystemProxy(port);
     // Mark it even on partial failure: some services may have been set
     setSystemProxyDirty(true);
@@ -592,41 +591,74 @@ void KlashCore::applySystemProxyForState()
     }
 }
 
-QString KlashCore::getConfigsJson() const
+// ---- proxies ----
+
+const QVector<KlashProxy> &KlashCore::proxies() const
 {
-    char *json = clashGetConfigs();
-    const QString configs = QString::fromUtf8(json);
-    free(json);
-    return configs;
+    return m_proxies;
+}
+
+const KlashProxy *KlashCore::proxy(const QString &name) const
+{
+    const auto it = m_proxyIndex.constFind(name);
+    return it == m_proxyIndex.constEnd() ? nullptr : &m_proxies.at(it.value());
+}
+
+void KlashCore::setProxies(const QVector<KlashProxy> &proxies)
+{
+    if (proxies == m_proxies) {
+        return;
+    }
+    m_proxies = proxies;
+    m_proxyIndex.clear();
+    m_proxyIndex.reserve(m_proxies.size());
+    for (int i = 0; i < m_proxies.size(); ++i) {
+        m_proxyIndex.insert(m_proxies.at(i).name, i);
+    }
+    Q_EMIT proxiesChanged();
+}
+
+void KlashCore::refreshProxies()
+{
+    setProxies(m_coreRunning ? client()->proxies() : QVector<KlashProxy>{});
 }
 
 bool KlashCore::selectProxy(const QString &group, const QString &name)
 {
-    QByteArray groupName = group.toUtf8();
-    QByteArray nodeName = name.toUtf8();
-    char *result = ::selectProxy(groupName.data(), nodeName.data());
-    const QString resultText = QString::fromUtf8(result);
-    free(result);
-
-    if (resultText != QStringLiteral("success")) {
-        setLastError(resultText);
+    const QString error = client()->selectProxy(group, name);
+    if (!error.isEmpty()) {
+        setLastError(error);
         return false;
     }
 
-    Q_EMIT proxiesChanged();
+    // Selecting can change other groups too (a group nested in another
+    // follows its selection), so re-read the snapshot
+    refreshProxies();
     return true;
 }
 
 void KlashCore::testProxy(const QString &name)
 {
     (void)QtConcurrent::run([this, name]() {
-        QByteArray nodeName = name.toUtf8();
-        char url[] = "";
-        urlTestDelay(nodeName.data(), url, 5000);
+        const int delay = client()->testProxy(name);
 
         QMetaObject::invokeMethod(
             this,
-            [this, name]() { Q_EMIT proxyTested(name); },
+            [this, name, delay]() {
+                // Patch the snapshot in place: re-reading every proxy for
+                // each streamed result would scale with the profile size
+                const auto it = m_proxyIndex.constFind(name);
+                if (it != m_proxyIndex.constEnd()) {
+                    KlashProxy &p = m_proxies[it.value()];
+                    if (p.delay != delay || p.alive != (delay > 0)) {
+                        // delay is -1 for a failed test (see KlashProxy)
+                        p.delay = delay;
+                        p.alive = delay > 0;
+                        Q_EMIT proxiesChanged();
+                    }
+                }
+                Q_EMIT proxyTested(name);
+            },
             Qt::QueuedConnection);
     });
 }
@@ -634,18 +666,16 @@ void KlashCore::testProxy(const QString &name)
 void KlashCore::testGroup(const QString &group)
 {
     (void)QtConcurrent::run([this, group]() {
-        QByteArray groupName = group.toUtf8();
-        char url[] = "";
-        char *result = ::urlTestGroup(groupName.data(), url, 5000);
-        const QString resultText = QString::fromUtf8(result);
-        free(result);
+        QString error;
+        client()->testGroup(group, 5000, &error);
 
         QMetaObject::invokeMethod(
             this,
-            [this, group, resultText]() {
-                if (!resultText.startsWith(QStringLiteral("{"))) {
-                    setLastError(resultText);
+            [this, group, error]() {
+                if (!error.isEmpty()) {
+                    setLastError(error);
                 }
+                refreshProxies();
                 Q_EMIT groupTested(group);
             },
             Qt::QueuedConnection);

@@ -7,18 +7,15 @@
 #pragma once
 
 #include <QAbstractListModel>
-#include <QStringList>
+#include <QVector>
 
-/*
- * Exposes every proxy currently loaded by the core (nodes and groups).
- * The values are read live from the embedded core on each data() call by
- * NAME (the core's name-keyed getters); refresh() snapshots the name list,
- * which makes the model immune to the core-side cache reordering.
- */
+#include "KlashCoreClient.h"
+
+// All proxies (or only the groups) of the running core, in config order.
+// Reads KlashCore's snapshot and follows it automatically.
 class ProxiesModel : public QAbstractListModel
 {
     Q_OBJECT
-
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     // When set, only proxy groups are exposed (used by the proxies page)
     Q_PROPERTY(bool groupsOnly READ groupsOnly WRITE setGroupsOnly NOTIFY groupsOnlyChanged)
@@ -45,13 +42,20 @@ public:
     bool groupsOnly() const;
     void setGroupsOnly(bool groupsOnly);
 
+    // Re-reads the snapshot from the core (kept for QML callers; the model
+    // also follows KlashCore::proxiesChanged on its own)
     Q_INVOKABLE void refresh();
+
+    void beginResetModelPublic() { beginResetModel(); }
+    void endResetModelPublic() { endResetModel(); }
 
 signals:
     void countChanged();
     void groupsOnlyChanged();
 
 private:
+    void sync();
+
     bool m_groupsOnly = false;
-    QStringList m_names;
+    QVector<KlashProxy> m_rows;
 };

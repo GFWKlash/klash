@@ -23,22 +23,10 @@
 
 #include <KLocalizedContext>
 
-#include <clash.h>
-#include <cstdlib>
-
+#include "KlashApp.h"
 #include "KlashCore.h"
 #include "ProfileController.h"
-#include "KlashTheme.h"
-#include "Nav.h"
-#include "ProxiesModel.h"
-#include "ProxyGroupModel.h"
-#include "ConnectionsModel.h"
-#include "LogModel.h"
-#include "RulesModel.h"
-#include "StringSortFilterProxyModel.h"
-#include "KlashRedirectLog.h"
 
-#define KLASH_URI "org.maui.klash"
 
 int main(int argc, char *argv[])
 {
@@ -55,26 +43,14 @@ int main(int argc, char *argv[])
     const int page = argc > 3 ? QString::fromLocal8Bit(argv[3]).toInt() : 0;
 
     // Same core home setup as the real app
-    const QString coreHome = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/core";
-    QDir().mkpath(coreHome);
-    setClashHomeDir(coreHome.toUtf8().data());
-    initClashCore();
+    KlashApp::initializeCore();
 
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextObject(new KLocalizedContext(&engine));
 #ifdef KLASH_QML_IMPORT_DIR
     engine.addImportPath(QStringLiteral(KLASH_QML_IMPORT_DIR));
 #endif
-    qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "KlashCore", KlashCore::instance());
-    qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "Profiles", ProfileController::instance());
-    qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "Logs", LogModel::instance());
-    qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "Nav", Nav::instance());
-    qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "KlashTheme", KlashTheme::instance());
-    qmlRegisterType<ProxiesModel>(KLASH_URI, 1, 0, "ProxiesModel");
-    qmlRegisterType<ProxyGroupModel>(KLASH_URI, 1, 0, "ProxyGroupModel");
-    qmlRegisterType<ConnectionsModel>(KLASH_URI, 1, 0, "ConnectionsModel");
-    qmlRegisterType<RulesModel>(KLASH_URI, 1, 0, "RulesModel");
-    qmlRegisterType<StringSortFilterProxyModel>(KLASH_URI, 1, 0, "SortFilterProxyModel");
+    KlashApp::registerQmlTypes();
 
     // page < 0 loads a page directly to surface its own compile errors
     const QUrl directUrl = page == -1 ? QUrl(QStringLiteral("qrc:/views/ProxiesPage.qml"))
@@ -96,9 +72,6 @@ int main(int argc, char *argv[])
     const int grabWidth = argc > 6 ? QString::fromLocal8Bit(argv[6]).toInt() : 1100;
     const int grabHeight = argc > 7 ? QString::fromLocal8Bit(argv[7]).toInt() : 720;
     window->resize(grabWidth, grabHeight);
-
-    KlashRedirectLog logRedirector;
-    logRedirector.enableRedirect();
 
     KlashCore::instance()->startCore();
 

@@ -10,11 +10,19 @@
 #include <QDateTime>
 #include <QGuiApplication>
 
+namespace
+{
+QString formatTime(qint64 ms)
+{
+    return QDateTime::fromMSecsSinceEpoch(ms).toString(QStringLiteral("hh:mm:ss.zzz"));
+}
+} // namespace
+
 LogModel::LogModel(QObject *parent)
     : QAbstractListModel(parent)
 {
-    connect(&m_drainTimer, &QTimer::timeout, this, &LogModel::drain);
-    m_drainTimer.start(250);
+    connect(&m_pollTimer, &QTimer::timeout, this, &LogModel::poll);
+    m_pollTimer.start(250);
 }
 
 LogModel *LogModel::instance()
@@ -34,10 +42,10 @@ QVariant LogModel::data(const QModelIndex &index, int role) const
         return {};
     }
 
-    const Entry &entry = m_view.at(index.row());
+    const KlashLogEntry &entry = m_view.at(index.row());
     switch (role) {
     case TimeRole:
-        return entry.time;
+        return formatTime(entry.time);
     case LevelRole:
         return entry.level;
     case MessageRole:
@@ -67,6 +75,11 @@ int LogModel::levelFilter() const
     return m_levelFilter;
 }
 
+bool LogModel::matches(const KlashLogEntry &entry) const
+{
+    return m_levelFilter < 0 || entry.level == m_levelFilter;
+}
+
 void LogModel::setLevelFilter(int level)
 {
     if (m_levelFilter == level) {
@@ -77,8 +90,8 @@ void LogModel::setLevelFilter(int level)
 
     beginResetModel();
     m_view.clear();
-    for (const Entry &entry : m_history) {
-        if (m_levelFilter < 0 || entry.level == m_levelFilter) {
+    for (const KlashLogEntry &entry : std::as_const(m_history)) {
+        if (matches(entry)) {
             m_view.append(entry);
         }
     }
@@ -86,21 +99,13 @@ void LogModel::setLevelFilter(int level)
     Q_EMIT countChanged();
 }
 
-void LogModel::appendEntry(int level, const QString &message)
-{
-    QMutexLocker locker(&m_mutex);
-    m_pending.append(Entry{QDateTime::currentDateTime().toString(QStringLiteral("hh:mm:ss.zzz")), level, message});
-}
-
 void LogModel::clear()
 {
     beginResetModel();
     m_view.clear();
-    QMutexLocker locker(&m_mutex);
     m_history.clear();
-    m_pending.clear();
-    Q_EMIT countChanged();
     endResetModel();
+    Q_EMIT countChanged();
 }
 
 QString LogModel::exportText() const
@@ -108,8 +113,8 @@ QString LogModel::exportText() const
     // The visible view (already level-filtered) rendered as plain text
     QStringList lines;
     lines.reserve(m_view.size());
-    for (const Entry &entry : m_view) {
-        lines.append(QStringLiteral("%1  %2").arg(entry.time, entry.message));
+    for (const KlashLogEntry &entry : m_view) {
+        lines.append(QStringLiteral("%1  %2").arg(formatTime(entry.time), entry.message));
     }
     return lines.join(QLatin1Char('\n'));
 }
@@ -124,53 +129,56 @@ bool LogModel::copyAll()
     return true;
 }
 
-void LogModel::drain()
+void LogModel::poll()
 {
-    QVector<Entry> drained;
-    {
-        QMutexLocker locker(&m_mutex);
-        drained.swap(m_pending);
-    }
-    if (drained.isEmpty()) {
+    quint64 last = m_lastSeq;
+    const QVector<KlashLogEntry> entries = KlashCoreClient::instance()->pollLogs(m_lastSeq, &last);
+    m_lastSeq = last;
+    append(entries);
+}
+
+void LogModel::append(const QVector<KlashLogEntry> &entries)
+{
+    if (entries.isEmpty()) {
         return;
     }
+    const int before = m_view.size();
 
-    for (const Entry &entry : drained) {
-        m_history.append(entry);
-    }
-    while (m_history.size() > maxHistory) {
-        m_history.removeFirst();
-    }
-
-    // Once the history reached the cap the oldest rows shift out of the
-    // view too; a full rebuild is the simplest correct response
-    const bool needsFullReset = m_history.size() >= maxHistory;
-
-    int insertAt = m_view.size();
-    int inserted = 0;
-    for (const Entry &entry : drained) {
-        if (m_levelFilter < 0 || entry.level == m_levelFilter) {
-            ++inserted;
-        }
-    }
-
-    if (needsFullReset) {
-        beginResetModel();
-        m_view.clear();
-        for (const Entry &entry : m_history) {
-            if (m_levelFilter < 0 || entry.level == m_levelFilter) {
-                m_view.append(entry);
+    // Trim the oldest history first; the trimmed entries that are visible
+    // are exactly the first rows of the view
+    const int overflow = m_history.size() + entries.size() - maxHistory;
+    if (overflow > 0) {
+        const int fromHistory = qMin(overflow, int(m_history.size()));
+        int visibleTrimmed = 0;
+        for (int i = 0; i < fromHistory; ++i) {
+            if (matches(m_history.at(i))) {
+                ++visibleTrimmed;
             }
         }
-        endResetModel();
-    } else if (inserted > 0) {
-        beginInsertRows(QModelIndex(), insertAt, insertAt + inserted - 1);
-        for (const Entry &entry : drained) {
-            if (m_levelFilter < 0 || entry.level == m_levelFilter) {
-                m_view.append(entry);
-            }
+        m_history.remove(0, fromHistory);
+        if (visibleTrimmed > 0) {
+            beginRemoveRows(QModelIndex(), 0, visibleTrimmed - 1);
+            m_view.remove(0, visibleTrimmed);
+            endRemoveRows();
         }
+    }
+
+    // A single poll larger than the cap keeps only its newest entries
+    const int skip = qMax(0, int(entries.size()) - maxHistory);
+    QList<KlashLogEntry> visible;
+    for (int i = skip; i < entries.size(); ++i) {
+        m_history.append(entries.at(i));
+        if (matches(entries.at(i))) {
+            visible.append(entries.at(i));
+        }
+    }
+    if (!visible.isEmpty()) {
+        beginInsertRows(QModelIndex(), m_view.size(), m_view.size() + visible.size() - 1);
+        m_view.append(visible);
         endInsertRows();
     }
-    Q_EMIT countChanged();
+
+    if (before != m_view.size()) {
+        Q_EMIT countChanged();
+    }
 }

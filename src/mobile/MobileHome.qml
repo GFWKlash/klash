@@ -260,8 +260,8 @@ Pane
                             color: "white"
                             font.pointSize: 9
                             font.weight: Font.Bold
-                            text: (model.delay > 0 && model.delay < 0xFFFF) ? model.delay + " ms"
-                                : (model.delay === 0 ? qsTr("timeout") : "—")
+                            text: model.delay > 0 ? model.delay + " ms"
+                                : (model.delay < 0 ? qsTr("timeout") : "—")
                         }
                     }
                 }

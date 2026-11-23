@@ -7,16 +7,14 @@
 #pragma once
 
 #include <QAbstractListModel>
-#include <QMutex>
-#include <QStringList>
+#include <QList>
 #include <QTimer>
-#include <QVector>
 
-/*
- * Ring buffer of core log entries. The Go log goroutine pushes entries
- * from its own threads (appendEntry is mutex-guarded); a main-thread
- * timer drains them into the model. Entries are filtered by level.
- */
+#include "KlashCoreClient.h"
+
+// Core log, polled from the core's ring buffer (logs.poll). New entries
+// are appended and the oldest trimmed with row inserts / removals, so a
+// view never jumps while the log scrolls.
 class LogModel : public QAbstractListModel
 {
     Q_OBJECT
@@ -43,14 +41,17 @@ public:
     int levelFilter() const;
     void setLevelFilter(int level);
 
-    // Thread-safe, called from the core log goroutine
-    void appendEntry(int level, const QString &message);
     Q_INVOKABLE void clear();
 
     // Currently visible (level-filtered) entries joined as text, for
     // exporting or copying the log (docs/UX.md §4.4)
     Q_INVOKABLE QString exportText() const;
     Q_INVOKABLE bool copyAll();
+
+    // Appends entries as if polled (public for tests)
+    void append(const QVector<KlashLogEntry> &entries);
+
+    static constexpr int maxHistory = 2000;
 
 signals:
     void countChanged();
@@ -59,21 +60,12 @@ signals:
 private:
     explicit LogModel(QObject *parent = nullptr);
 
-    struct Entry
-    {
-        QString time;
-        int level = 0;
-        QString message;
-    };
+    void poll();
+    bool matches(const KlashLogEntry &entry) const;
 
-    void drain();
-
-    static constexpr int maxHistory = 2000;
-
-    QTimer m_drainTimer;
-    mutable QMutex m_mutex;
-    QVector<Entry> m_pending;
-    QVector<Entry> m_history; // all entries, capped
-    QVector<Entry> m_view;    // entries matching the level filter
+    QTimer m_pollTimer;
+    quint64 m_lastSeq = 0;
+    QList<KlashLogEntry> m_history; // all entries, capped
+    QList<KlashLogEntry> m_view;    // entries matching the level filter
     int m_levelFilter = -1;
 };

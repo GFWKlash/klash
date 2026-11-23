@@ -6,50 +6,51 @@
 
 #include "ConnectionsModel.h"
 
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <cstdlib>
+#include <QDateTime>
+#include <QSet>
 
-#include "clash.h"
+#include "KlashCore.h"
 
 ConnectionsModel::ConnectionsModel(QObject *parent)
     : QAbstractListModel(parent)
 {
     connect(&m_pollTimer, &QTimer::timeout, this, &ConnectionsModel::refresh);
+    connect(KlashCore::instance(), &KlashCore::coreStopped, this, [this]() { merge({}); });
 }
 
 int ConnectionsModel::rowCount(const QModelIndex &parent) const
 {
-    return parent.isValid() ? 0 : m_connections.size();
+    return parent.isValid() ? 0 : m_rows.size();
 }
 
 QVariant ConnectionsModel::data(const QModelIndex &index, int role) const
 {
-    if (!index.isValid() || index.row() >= m_connections.size()) {
+    if (!index.isValid() || index.row() >= m_rows.size()) {
         return {};
     }
 
-    const QVariantMap row = m_connections.at(index.row());
+    const KlashConnection &c = m_rows.at(index.row());
     switch (role) {
     case IdRole:
-        return row.value(QStringLiteral("id"));
+        return c.id;
     case HostRole:
-        return row.value(QStringLiteral("host"));
+        return c.host;
     case NetworkRole:
-        return row.value(QStringLiteral("network"));
+        return c.network;
     case TypeRole:
-        return row.value(QStringLiteral("type"));
+        return c.type;
     case ChainsRole:
-        return row.value(QStringLiteral("chains"));
+        return c.chains;
     case RuleRole:
-        return row.value(QStringLiteral("rule"));
+        return c.rule;
     case UploadRole:
-        return row.value(QStringLiteral("upload"));
+        return c.upload;
     case DownloadRole:
-        return row.value(QStringLiteral("download"));
+        return c.download;
     case StartRole:
-        return row.value(QStringLiteral("start"));
+        return QDateTime::fromMSecsSinceEpoch(c.start);
+    case ProcessRole:
+        return c.process;
     default:
         return {};
     }
@@ -66,14 +67,15 @@ QHash<int, QByteArray> ConnectionsModel::roleNames() const
         {RuleRole, "rule"},
         {UploadRole, "upload"},
         {DownloadRole, "download"},
-        {StartRole, "start"}
+        {StartRole, "start"},
+        {ProcessRole, "process"}
     };
     return roles;
 }
 
 int ConnectionsModel::count() const
 {
-    return m_connections.size();
+    return m_rows.size();
 }
 
 bool ConnectionsModel::polling() const
@@ -97,49 +99,75 @@ void ConnectionsModel::setPolling(bool polling)
 
 void ConnectionsModel::refresh()
 {
-    char *json = getConnectionsSnapshot();
-    const QJsonDocument doc = QJsonDocument::fromJson(QByteArray(json));
-    free(json);
-    if (!doc.isObject()) {
+    if (!KlashCore::instance()->coreRunning()) {
+        merge({});
         return;
     }
+    merge(KlashCoreClient::instance()->connections());
+}
 
-    QVector<QVariantMap> rows;
-    const QJsonArray connections = doc.object().value(QStringLiteral("connections")).toArray();
-    for (const QJsonValue &value : connections) {
-        const QJsonObject c = value.toObject();
-        const QJsonObject metadata = c.value(QStringLiteral("metadata")).toObject();
+void ConnectionsModel::merge(const QVector<KlashConnection> &next)
+{
+    const int before = m_rows.size();
 
-        QString host = metadata.value(QStringLiteral("host")).toString();
-        if (host.isEmpty()) {
-            host = metadata.value(QStringLiteral("destinationIP")).toString();
-            if (!metadata.value(QStringLiteral("destinationPort")).toString().isEmpty()) {
-                host += ":" + metadata.value(QStringLiteral("destinationPort")).toString();
+    // 1. Drop the rows that are gone, back to front so indexes stay valid
+    QSet<QString> nextIds;
+    nextIds.reserve(next.size());
+    for (const KlashConnection &c : next) {
+        nextIds.insert(c.id);
+    }
+    for (int i = m_rows.size() - 1; i >= 0; --i) {
+        if (!nextIds.contains(m_rows.at(i).id)) {
+            // Coalesce a run of consecutive removals into one signal
+            int first = i;
+            while (first > 0 && !nextIds.contains(m_rows.at(first - 1).id)) {
+                --first;
             }
+            beginRemoveRows(QModelIndex(), first, i);
+            m_rows.remove(first, i - first + 1);
+            endRemoveRows();
+            i = first;
         }
-
-        rows.append(QVariantMap{
-            {QStringLiteral("id"), c.value(QStringLiteral("id")).toString()},
-            {QStringLiteral("host"), host},
-            {QStringLiteral("network"), metadata.value(QStringLiteral("network")).toString()},
-            {QStringLiteral("type"), metadata.value(QStringLiteral("type")).toString()},
-            {QStringLiteral("chains"), c.value(QStringLiteral("chains")).toVariant().toStringList().join(QStringLiteral(" → "))},
-            {QStringLiteral("rule"), c.value(QStringLiteral("rule")).toString()},
-            {QStringLiteral("upload"), c.value(QStringLiteral("upload")).toVariant().toLongLong()},
-            {QStringLiteral("download"), c.value(QStringLiteral("download")).toVariant().toLongLong()},
-            {QStringLiteral("start"), c.value(QStringLiteral("start")).toString()},
-        });
     }
 
-    beginResetModel();
-    m_connections = rows;
-    endResetModel();
-    Q_EMIT countChanged();
+    // 2. The remaining rows keep the snapshot's order (newest first, ties
+    // by id), so they form a subsequence of next: walk both, updating
+    // matches and inserting what is new
+    for (int i = 0; i < next.size(); ++i) {
+        const KlashConnection &c = next.at(i);
+        if (i < m_rows.size() && m_rows.at(i).id == c.id) {
+            if (m_rows.at(i) != c) {
+                m_rows[i] = c;
+                const QModelIndex idx = index(i);
+                Q_EMIT dataChanged(idx, idx);
+            }
+            continue;
+        }
+        beginInsertRows(QModelIndex(), i, i);
+        m_rows.insert(i, c);
+        endInsertRows();
+    }
+
+    // Defensive: should the order ever disagree, trailing rows can remain
+    if (m_rows.size() > next.size()) {
+        beginRemoveRows(QModelIndex(), next.size(), m_rows.size() - 1);
+        m_rows.resize(next.size());
+        endRemoveRows();
+    }
+
+    if (before != m_rows.size()) {
+        Q_EMIT countChanged();
+    }
 }
 
 void ConnectionsModel::closeConnection(const QString &id)
 {
-    QByteArray idBytes = id.toUtf8();
-    ::closeConnection(idBytes.data());
+    KlashCoreClient::instance()->closeConnection(id);
+    refresh();
+}
+
+void ConnectionsModel::closeAll()
+{
+    KlashCoreClient::instance()->closeAllConnections();
     refresh();
 }

@@ -12,7 +12,7 @@
 // rules, proxy group members). Filtering matches case-insensitively against
 // any of the configured roles; sorting compares numerically when both values
 // convert to a number and lexically otherwise, optionally sinking "unknown"
-// delay values (<= 0 or the 0xFFFF sentinel) to the bottom of an ascending
+// delay values (0 never tested, negative failed) to the bottom of an ascending
 // sort (docs/UX.md §3.5, §4.2).
 class StringSortFilterProxyModel : public QSortFilterProxyModel
 {

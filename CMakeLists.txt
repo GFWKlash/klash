@@ -82,6 +82,8 @@ add_subdirectory(src)
 
 if(NOT ANDROID)
     add_subdirectory(tests/snapshot EXCLUDE_FROM_ALL)
+    enable_testing()
+    add_subdirectory(tests/unit EXCLUDE_FROM_ALL)
 endif()
 
 

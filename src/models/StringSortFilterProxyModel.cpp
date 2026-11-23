@@ -169,8 +169,9 @@ bool StringSortFilterProxyModel::lessThan(const QModelIndex &sourceLeft, const Q
 
     if (m_unknownDelaySinksLast && leftOk && rightOk)
     {
-        const bool leftUnknown = leftNumber <= 0.0 || leftNumber >= 0xFFFF;
-        const bool rightUnknown = rightNumber <= 0.0 || rightNumber >= 0xFFFF;
+        // 0 = never tested, negative = failed: both sort after real delays
+        const bool leftUnknown = leftNumber <= 0.0;
+        const bool rightUnknown = rightNumber <= 0.0;
         if (leftUnknown != rightUnknown)
             return rightUnknown; // rows with usable values always come first
     }

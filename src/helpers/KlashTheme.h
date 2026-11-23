@@ -45,8 +45,8 @@ public:
     QColor unknownColor() const;
     QColor interactiveColor() const;
 
-    // Delay badge color: <200ms success, <500ms warning, >=500ms error,
-    // no data unknown (UX §6.2)
+    // Delay badge color: <200ms success, <500ms warning, >=500ms or failed
+    // (negative) error, never tested (0) unknown (UX §6.2)
     Q_INVOKABLE QColor delayColor(int delay) const;
     Q_INVOKABLE QString formatBytes(qint64 bytes) const;
 

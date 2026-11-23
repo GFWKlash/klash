@@ -3,21 +3,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 
+set(KLASH_SRC ${CMAKE_CURRENT_SOURCE_DIR})
+include(core/backend.cmake)
+
 set(klash_SRCS
     main.cpp
-    helpers/KlashCore.cpp
-    helpers/ProfileController.cpp
-    helpers/KlashTheme.cpp
-    helpers/Nav.cpp
-    helpers/MacOSDesktopProxyHelper.cpp
-    helpers/UnixDesktopProxyHelper.cpp
-    models/ProxiesModel.cpp
-    models/ProxyGroupModel.cpp
-    models/ConnectionsModel.cpp
-    models/LogModel.cpp
-    models/RulesModel.cpp
-    models/StringSortFilterProxyModel.cpp
-    log/KlashRedirectLog.cpp
+    ${KLASH_BACKEND_SRCS}
 )
 
 set(klash_ASSETS
@@ -48,9 +39,7 @@ endif()
 
 target_include_directories(${PROJECT_NAME} PUBLIC
     ${CMAKE_SOURCE_DIR}/clash/
-    log
-    helpers
-    models)
+    ${KLASH_BACKEND_INCLUDES})
 
 if(NOT ANDROID)
     add_subdirectory(mobile EXCLUDE_FROM_ALL)

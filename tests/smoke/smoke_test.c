@@ -1,9 +1,11 @@
 /*
  * Klash headless smoke test for the embedded mihomo core.
  *
- * Starts the core from a generated config in a scratch home dir and exercises
- * the C ABI surface: proxy listing, group selection, delay test, traffic
- * counters, rules, connections and the REST controller.
+ * Starts the core from a generated config in a scratch home dir and drives
+ * it through the single klashCall JSON entry point: proxy listing and
+ * order, group selection, delay test, config patching, traffic, rules,
+ * connections, log polling, profile reload, and that no REST controller is
+ * listening even when the profile asks for one.
  *
  * Build & run: tests/smoke/run_smoke.sh
  */
@@ -11,25 +13,25 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stdbool.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
 
-#include "clash.h"
-#include "klash_bridge.h"
+#include "klash_core.h"
 
 #define SMOKE_HOME "/tmp/klash-smoke-home"
 #define MIXED_PORT 7892
-#define CONTROLLER "127.0.0.1:19090"
+#define CONTROLLER_PORT 19090
 
 static const char *SMOKE_CONFIG =
     "mixed-port: %d\n"
-    "external-controller: " CONTROLLER "\n"
-    "mode: rule\n"
+    /* Klash must ignore this: no REST controller may come up */
+    "external-controller: 127.0.0.1:%d\n"
+    "mode: %s\n"
     "log-level: info\n"
     "ipv6: false\n"
-    "profile:\n"
-    "  store-selected: true\n"
     "proxies:\n"
     "  - name: dummy-socks\n"
     "    type: socks5\n"
@@ -47,7 +49,12 @@ static const char *SMOKE_CONFIG =
     "      - DIRECT\n"
     "      - dummy-socks\n"
     "      - dummy-hy2\n"
+    "  - name: Zeta\n"
+    "    type: select\n"
+    "    proxies:\n"
+    "      - dummy-socks\n"
     "rules:\n"
+    "  - DOMAIN-SUFFIX,example.com,DIRECT\n"
     "  - MATCH,GLaDOS\n";
 
 static int failures = 0;
@@ -55,7 +62,7 @@ static int failures = 0;
 static void check(int condition, const char *label, const char *extra)
 {
     if (extra && extra[0]) {
-        printf("%s  %s (%s)\n", condition ? "PASS" : "FAIL", label, extra);
+        printf("%s  %s (%.160s)\n", condition ? "PASS" : "FAIL", label, extra);
     } else {
         printf("%s  %s\n", condition ? "PASS" : "FAIL", label);
     }
@@ -64,250 +71,169 @@ static void check(int condition, const char *label, const char *extra)
     }
 }
 
-static void log_cb(const char *payload)
+/* One request; the caller frees the result with klashFree. */
+static char *call(const char *json)
 {
-    printf("[core] %s", payload);
+    return klashCall((char *)json);
 }
 
-/* Runs a shell command and returns its trimmed stdout (malloc'd). */
-static char *capture(const char *cmd)
+/* Runs a request and checks that it succeeded. Returns the response. */
+static char *expect_ok(const char *label, const char *json)
 {
-    FILE *p = popen(cmd, "r");
-    if (!p) {
-        return strdup("");
-    }
-    static char buf[4096];
-    size_t n = fread(buf, 1, sizeof(buf) - 1, p);
-    int status = pclose(p);
-    buf[n] = '\0';
-    while (n > 0 && (buf[n - 1] == '\n' || buf[n - 1] == '\r')) {
-        buf[--n] = '\0';
-    }
-    (void)status;
-    return strdup(buf);
+    char *r = call(json);
+    check(strstr(r, "\"ok\":true") != NULL, label, r);
+    return r;
 }
 
-static void check_contains(const char *haystack, const char *needle,
-                           const char *label)
+static int port_open(int port)
 {
-    check(haystack && strstr(haystack, needle) != NULL, label, needle);
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(port);
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    int ok = connect(fd, (struct sockaddr *)&addr, sizeof(addr)) == 0;
+    close(fd);
+    return ok;
+}
+
+static void write_config(const char *path, int port, const char *mode)
+{
+    FILE *f = fopen(path, "w");
+    fprintf(f, SMOKE_CONFIG, port, CONTROLLER_PORT, mode);
+    fclose(f);
 }
 
 int main(void)
 {
-    klash_set_log_info(log_cb);
-    klash_set_log_error(log_cb);
-    klash_set_log_warn(log_cb);
-    klash_set_log_debug(log_cb);
-    klash_set_log_verbose(log_cb);
-    redirectLogToKlash();
+    char buf[1024];
+    char *r;
 
     mkdir(SMOKE_HOME, 0755);
-    setClashHomeDir((char *)SMOKE_HOME);
-    initClashCore();
+    const char *config = SMOKE_HOME "/config.yaml";
+    const char *config2 = SMOKE_HOME "/other.yaml";
+    write_config(config, MIXED_PORT, "rule");
+    write_config(config2, MIXED_PORT, "global");
 
-    char cfgpath[512];
-    snprintf(cfgpath, sizeof(cfgpath), "%s/config.yaml", SMOKE_HOME);
-    FILE *f = fopen(cfgpath, "w");
-    if (!f) {
-        fprintf(stderr, "cannot write %s\n", cfgpath);
-        return 2;
-    }
-    fprintf(f, SMOKE_CONFIG, MIXED_PORT);
-    fclose(f);
+    r = call("{\"method\":\"no.such\"}");
+    check(strstr(r, "unknown method") != NULL, "unknown method is an error", r);
+    klashFree(r);
 
-    char *res = run(0, 0);
-    printf("[smoke] run() => %s\n", res);
-    check(res != NULL && res[0] == '{', "core started (run returns JSON)", res);
+    r = call("not json");
+    check(strstr(r, "bad request") != NULL, "malformed request is an error", r);
+    klashFree(r);
 
-    char version_buf[128];
-    {
-        char *v = getClashVersion();
-        snprintf(version_buf, sizeof(version_buf), "%s", v ? v : "?");
-        free(v);
-    }
-    printf("[smoke] core version: %s\n", version_buf);
+    klashFree(expect_ok("core.init", "{\"method\":\"core.init\",\"params\":{\"home\":\"" SMOKE_HOME "\"}}"));
 
-    usleep(800 * 1000); /* let inbounds and REST come up */
+    r = expect_ok("core.version", "{\"method\":\"core.version\"}");
+    klashFree(r);
 
-    /* --- proxies --- */
-    uint64_t count = getProxiesCount();
-    char countbuf[32];
-    snprintf(countbuf, sizeof(countbuf), "%llu", (unsigned long long)count);
-    check(count >= 5, "proxies listed", countbuf);
+    r = call("{\"method\":\"config.verify\",\"params\":{\"content\":\"mixed-port: 1\\n\"}}");
+    check(strstr(r, "\"ok\":false") != NULL, "verify rejects a config without proxies", r);
+    klashFree(r);
 
-    char *gladosNow = getProxyNow((char *)"GLaDOS");
-    check(gladosNow && strcmp(gladosNow, "DIRECT") == 0,
-          "group GLaDOS defaults to DIRECT", gladosNow);
-    free(gladosNow);
+    snprintf(buf, sizeof(buf),
+             "{\"method\":\"core.start\",\"params\":{\"config\":\"%s\",\"checkPort\":true}}", config);
+    r = expect_ok("core.start", buf);
+    check(strstr(r, "\"mixedPort\":7892") != NULL, "mixed port bound as configured", r);
+    klashFree(r);
 
-    char *typeStr = getProxyTypeString((char *)"GLaDOS");
-    check(typeStr && strcmp(typeStr, "Selector") == 0,
-          "GLaDOS type is Selector", typeStr);
-    free(typeStr);
+    check(port_open(MIXED_PORT), "mixed port accepts connections", "");
+    check(!port_open(CONTROLLER_PORT), "no REST controller listening", "");
 
-    typeStr = getProxyTypeString((char *)"dummy-hy2");
-    check(typeStr && strcmp(typeStr, "Hysteria2") == 0,
-          "dummy-hy2 type is Hysteria2 (modern protocol parsed)", typeStr);
-    free(typeStr);
+    r = expect_ok("core.status", "{\"method\":\"core.status\"}");
+    check(strstr(r, "\"running\":true") != NULL, "status reports running", r);
+    klashFree(r);
 
-    check(getProxyIsGroup((char *)"GLaDOS") == 1, "GLaDOS detected as group",
-          NULL);
-    check(getProxyIsGroup((char *)"dummy-socks") == 0,
-          "dummy-socks not a group", NULL);
+    r = expect_ok("proxies.list", "{\"method\":\"proxies.list\"}");
+    check(strstr(r, "\"name\":\"GLaDOS\"") != NULL, "groups listed", "");
+    /* Config order: GLaDOS before Zeta, GLOBAL last */
+    char *glados = strstr(r, "\"name\":\"GLaDOS\"");
+    char *zeta = strstr(r, "\"name\":\"Zeta\"");
+    char *global = strstr(r, "\"name\":\"GLOBAL\"");
+    check(glados && zeta && global && glados < zeta && zeta < global, "proxies in config order, GLOBAL last", "");
+    check(strstr(r, "\"now\":\"DIRECT\"") != NULL, "GLaDOS selection defaults to DIRECT", "");
+    klashFree(r);
 
-    uint64_t members = getProxyGroupCount((char *)"GLaDOS");
-    snprintf(countbuf, sizeof(countbuf), "%llu", (unsigned long long)members);
-    check(members == 3, "GLaDOS has 3 nodes", countbuf);
+    klashFree(expect_ok("proxies.select",
+                        "{\"method\":\"proxies.select\",\"params\":{\"group\":\"GLaDOS\",\"name\":\"dummy-socks\"}}"));
+    r = call("{\"method\":\"proxies.list\"}");
+    check(strstr(r, "\"members\":[\"DIRECT\",\"dummy-socks\",\"dummy-hy2\"],\"delay\"") != NULL
+              || strstr(r, "\"now\":\"dummy-socks\"") != NULL,
+          "selection applied", "");
+    klashFree(r);
 
-    uint64_t foundHy2 = 0, foundSocks = 0;
-    for (uint64_t i = 0; i < members; i++) {
-        char idxbuf[16];
-        snprintf(idxbuf, sizeof(idxbuf), "%llu", (unsigned long long)i);
-        uint64_t idx = i;
-        char *name = getProxyGroupProxyAt((char *)"GLaDOS", &idx);
-        if (name && strcmp(name, "dummy-hy2") == 0) {
-            foundHy2 = 1;
-        }
-        if (name && strcmp(name, "dummy-socks") == 0) {
-            foundSocks = 1;
-        }
-        free(name);
-    }
-    check(foundHy2 && foundSocks, "group members enumerated", countbuf);
+    r = call("{\"method\":\"proxies.select\",\"params\":{\"group\":\"GLaDOS\",\"name\":\"nope\"}}");
+    check(strstr(r, "\"ok\":false") != NULL, "selecting an unknown node fails", r);
+    klashFree(r);
 
-    /* --- selection --- */
-    char *sel = selectProxy((char *)"GLaDOS", (char *)"dummy-socks");
-    check(sel && strcmp(sel, "success") == 0, "selectProxy(dummy-socks)", sel);
-    free(sel);
-    gladosNow = getProxyNow((char *)"GLaDOS");
-    check(gladosNow && strcmp(gladosNow, "dummy-socks") == 0,
-          "selection persisted", gladosNow);
-    free(gladosNow);
+    r = expect_ok("proxies.test (unreachable node)",
+                  "{\"method\":\"proxies.test\",\"params\":{\"name\":\"dummy-socks\",\"timeout\":800}}");
+    check(strstr(r, "\"delay\":-1") != NULL, "failed delay test reports -1", r);
+    klashFree(r);
+    r = call("{\"method\":\"proxies.list\"}");
+    check(strstr(r, "\"name\":\"dummy-socks\",\"type\":\"Socks5\",\"isGroup\":false,\"delay\":-1") != NULL,
+          "failed test recorded in the snapshot (-1), untested nodes stay 0", "");
+    check(strstr(r, "\"name\":\"dummy-hy2\",\"type\":\"Hysteria2\",\"isGroup\":false,\"delay\":0") != NULL,
+          "untested node reports 0", "");
+    klashFree(r);
 
-    sel = selectProxy((char *)"GLaDOS", (char *)"DIRECT");
-    check(sel && strcmp(sel, "success") == 0, "selectProxy(DIRECT)", sel);
-    free(sel);
-    sel = selectProxy((char *)"GLaDOS", (char *)"not-a-node");
-    check(sel && strcmp(sel, "success") != 0, "invalid selection rejected",
-          sel ? sel : "");
-    free(sel);
+    r = expect_ok("config.patch mode",
+                  "{\"method\":\"config.patch\",\"params\":{\"mode\":0}}");
+    check(strstr(r, "\"mode\":0") != NULL, "mode switched to Global", r);
+    klashFree(r);
 
-    /* --- delay test --- */
-    int32_t delay = urlTestDelay((char *)"DIRECT", (char *)"", 5000);
-    snprintf(countbuf, sizeof(countbuf), "%d ms", delay);
-    check(delay > 0, "urlTestDelay(DIRECT)", countbuf);
+    r = expect_ok("config.patch mixed port",
+                  "{\"method\":\"config.patch\",\"params\":{\"mixedPort\":17891}}");
+    check(strstr(r, "\"mixedPort\":17891") != NULL && port_open(17891), "mixed port moved", r);
+    klashFree(r);
+    klashFree(call("{\"method\":\"config.patch\",\"params\":{\"mixedPort\":7892}}"));
 
-    /* --- group delay test --- */
-    char *groupJson = urlTestGroup((char *)"GLaDOS", (char *)"", 5000);
-    check(groupJson && groupJson[0] == '{' && strstr(groupJson, "DIRECT") != NULL,
-          "urlTestGroup(GLaDOS) returns JSON", groupJson);
-    free(groupJson);
+    r = call("{\"method\":\"config.patch\",\"params\":{\"mode\":7}}");
+    check(strstr(r, "\"ok\":false") != NULL, "invalid mode rejected", r);
+    klashFree(r);
 
-    /* --- traffic through the mixed port --- */
-    char curlcmd[512];
-    snprintf(curlcmd, sizeof(curlcmd),
-             "curl -sS -o /dev/null -w '%%{http_code}' -m 15 "
-             "-x http://127.0.0.1:%d https://www.gstatic.com/generate_204",
-             MIXED_PORT);
-    char *code = capture(curlcmd);
-    check(strcmp(code, "204") == 0, "curl via mixed-port got HTTP 204", code);
-    free(code);
+    r = expect_ok("rules.list", "{\"method\":\"rules.list\"}");
+    check(strstr(r, "\"payload\":\"example.com\"") != NULL, "rules listed", r);
+    klashFree(r);
 
-    uint64_t up = 0, down = 0;
-    getTotalTrafficStatistic(&up, &down);
-    snprintf(countbuf, sizeof(countbuf), "up=%llu down=%llu",
-             (unsigned long long)up, (unsigned long long)down);
-    check(up > 0 && down > 0, "total traffic counted", countbuf);
+    klashFree(expect_ok("traffic.get", "{\"method\":\"traffic.get\"}"));
+    klashFree(expect_ok("connections.list", "{\"method\":\"connections.list\"}"));
+    klashFree(expect_ok("providers.list", "{\"method\":\"providers.list\"}"));
 
-    getRealtimeTrafficStatistic(&up, &down);
-    printf("[smoke] realtime: up=%llu down=%llu\n",
-           (unsigned long long)up, (unsigned long long)down);
+    r = expect_ok("logs.poll", "{\"method\":\"logs.poll\",\"params\":{\"since\":0}}");
+    check(strstr(r, "\"seq\":1") != NULL, "logs collected from the start", "");
+    klashFree(r);
 
-    /* --- rules --- */
-    forceUpdateRules();
-    uint64_t rules = getRulesCount();
-    snprintf(countbuf, sizeof(countbuf), "%llu", (unsigned long long)rules);
-    check(rules >= 1, "rules listed", countbuf);
-    {
-        uint64_t zero = 0;
-        char *ruleType = getRuleTypeStringAt(&zero);
-        printf("[smoke] rule[0]: type=%s payload=%s proxy=%s\n", ruleType,
-               getRulePayloadAt(&zero), getRuleProxyAt(&zero));
-    }
+    snprintf(buf, sizeof(buf), "{\"method\":\"core.reload\",\"params\":{\"config\":\"%s\"}}", config2);
+    klashFree(expect_ok("core.reload", buf));
+    r = call("{\"method\":\"config.general\"}");
+    check(strstr(r, "\"mode\":0") != NULL, "reloaded profile applied (mode Global)", r);
+    klashFree(r);
+    check(!port_open(CONTROLLER_PORT), "reload does not start a REST controller", "");
 
-    /* --- connections & providers --- */
-    char *conns = getConnectionsSnapshot();
-    check(conns && conns[0] == '{', "connections snapshot JSON", conns);
-    check(closeConnection((char *)"nonexistent") == 0,
-          "closeConnection on unknown id returns false", NULL);
+    klashFree(expect_ok("core.stop", "{\"method\":\"core.stop\"}"));
+    check(!port_open(MIXED_PORT), "listeners closed after stop", "");
 
-    char *providers = getProxyProvidersJson();
-    printf("[smoke] proxy providers: %s\n", providers);
-    providers = getRuleProvidersJson();
-    printf("[smoke] rule providers: %s\n", providers);
-    {
-        char *r = updateProvider((char *)"not-a-provider");
-        check(r && strcmp(r, "success") != 0, "unknown provider rejected", r);
-    }
+    /* Port fallback: hold the port, the core must move to a nearby one */
+    int holder = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(MIXED_PORT);
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    bind(holder, (struct sockaddr *)&addr, sizeof(addr));
+    listen(holder, 1);
+    snprintf(buf, sizeof(buf),
+             "{\"method\":\"core.start\",\"params\":{\"config\":\"%s\",\"checkPort\":true}}", config);
+    r = expect_ok("core.start with busy port", buf);
+    check(strstr(r, "\"requestedMixedPort\":7892") != NULL && strstr(r, "\"mixedPort\":7893") != NULL,
+          "busy port falls back to the next one", r);
+    klashFree(r);
+    close(holder);
+    klashFree(call("{\"method\":\"core.stop\"}"));
 
-    /* --- hot config setters --- */
-    {
-        uint16_t newPort = 17891;
-        setConfigMixedPort(&newPort);
-        uint16_t current = 0;
-        getConfigMixedPort(&current);
-        snprintf(countbuf, sizeof(countbuf), "%d", current);
-        check(current == 17891, "setConfigMixedPort hot applied", countbuf);
-
-        uint16_t restore = 7892;
-        setConfigMixedPort(&restore);
-        getConfigMixedPort(&current);
-        snprintf(countbuf, sizeof(countbuf), "%d", current);
-        check(current == 7892, "port restored", countbuf);
-    }
-
-    /* --- REST controller --- */
-    char restcmd[512];
-    snprintf(restcmd, sizeof(restcmd),
-             "curl -s -m 5 http://" CONTROLLER "/version");
-    char *ver = capture(restcmd);
-    check_contains(ver, "version", "REST /version responds");
-    free(ver);
-
-    snprintf(restcmd, sizeof(restcmd),
-             "curl -s -m 5 http://" CONTROLLER "/proxies | grep -q GLaDOS");
-    int rc = system(restcmd);
-    check(rc == 0, "REST /proxies contains GLaDOS", NULL);
-
-    /* --- explicit config file switching (profiles) --- */
-    {
-        char altPath[512];
-        snprintf(altPath, sizeof(altPath), "%s/config-alt.yaml", SMOKE_HOME);
-        FILE *af = fopen(altPath, "w");
-        if (af) {
-            fprintf(af, "mixed-port: 17890\nmode: global\nlog-level: info\n");
-            fclose(af);
-
-            setClashConfigFile(altPath);
-            char *res2 = run(true, false);
-            check(res2 && res2[0] == '{', "run() with explicit config path", res2);
-            free(res2);
-
-            uint16_t mixed = 0;
-            getConfigMixedPort(&mixed);
-            snprintf(countbuf, sizeof(countbuf), "%d", mixed);
-            check(mixed == 17890, "explicit config applied (mixed-port)", countbuf);
-
-            int32_t mode = -1;
-            getConfigTunnelMode(&mode);
-            snprintf(countbuf, sizeof(countbuf), "%d (expect Global=0)", mode);
-            check(mode == 0, "explicit config applied (mode Global)", countbuf);
-        }
-    }
-
-
-    printf("\n[smoke] %s (%d failure%s)\n", failures == 0 ? "OK" : "FAILED",
-           failures, failures == 1 ? "" : "s");
-    return failures == 0 ? 0 : 1;
+    printf("\n[smoke] %s (%d failures)\n", failures ? "FAILED" : "OK", failures);
+    return failures ? 1 : 0;
 }

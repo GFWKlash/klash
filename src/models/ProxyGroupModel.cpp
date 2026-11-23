@@ -6,48 +6,40 @@
 
 #include "ProxyGroupModel.h"
 
-#include <cstdlib>
-
-#include "clash.h"
+#include "KlashCore.h"
+#include "ProxySnapshotDiff.h"
 
 ProxyGroupModel::ProxyGroupModel(QObject *parent)
     : QAbstractListModel(parent)
 {
+    connect(KlashCore::instance(), &KlashCore::proxiesChanged, this, &ProxyGroupModel::sync);
 }
 
 int ProxyGroupModel::rowCount(const QModelIndex &parent) const
 {
-    return parent.isValid() ? 0 : m_members.size();
+    return parent.isValid() ? 0 : m_rows.size();
 }
 
 QVariant ProxyGroupModel::data(const QModelIndex &index, int role) const
 {
-    if (!index.isValid() || index.row() >= m_members.size()) {
+    if (!index.isValid() || index.row() >= m_rows.size()) {
         return {};
     }
 
-    const QByteArray name = m_members.at(index.row()).toUtf8();
-    // The Go side only reads the string (C.GoString copies), so casting
-    // away constness here is safe
-    char *key = const_cast<char *>(name.constData());
-
+    const KlashProxy &p = m_rows.at(index.row());
     switch (role) {
     case NameRole:
-        return name;
-    case TypeStringRole: {
-        char *value = getProxyTypeString(key);
-        const QString type = QString::fromUtf8(value);
-        free(value);
-        return type;
-    }
+        return p.name;
+    case TypeStringRole:
+        return p.type;
     case IsGroupRole:
-        return getProxyIsGroup(key);
+        return p.isGroup;
     case DelayRole:
-        return static_cast<int>(getProxyLastDelay(key));
+        return p.delay;
     case AliveRole:
-        return getProxyAlive(key);
+        return p.alive;
     case SupportUdpRole:
-        return getProxySupportUDP(key);
+        return p.udp;
     default:
         return {};
     }
@@ -78,7 +70,7 @@ void ProxyGroupModel::setGroup(const QString &group)
     }
     m_group = group;
     Q_EMIT groupChanged();
-    refresh();
+    sync();
 }
 
 QString ProxyGroupModel::now() const
@@ -88,39 +80,51 @@ QString ProxyGroupModel::now() const
 
 int ProxyGroupModel::count() const
 {
-    return m_members.size();
+    return m_rows.size();
 }
 
 void ProxyGroupModel::refresh()
 {
-    beginResetModel();
-
-    m_members.clear();
-    if (!m_group.isEmpty()) {
-        const QByteArray groupName = m_group.toUtf8();
-        char *key = const_cast<char *>(groupName.constData());
-        const uint64_t total = getProxyGroupCount(key);
-        for (uint64_t i = 0; i < total; ++i) {
-            uint64_t idx = i;
-            char *value = getProxyGroupProxyAt(key, &idx);
-            m_members.append(QString::fromUtf8(value));
-            free(value);
-        }
-
-        char *nowValue = getProxyNow(key);
-        const QString now = QString::fromUtf8(nowValue);
-        free(nowValue);
-        if (m_now != now) {
-            m_now = now;
-            Q_EMIT nowChanged();
-        }
-    }
-
-    endResetModel();
-    Q_EMIT countChanged();
+    KlashCore::instance()->refreshProxies();
 }
 
 QStringList ProxyGroupModel::memberNames() const
 {
-    return m_members;
+    QStringList names;
+    names.reserve(m_rows.size());
+    for (const KlashProxy &p : m_rows) {
+        names.append(p.name);
+    }
+    return names;
+}
+
+void ProxyGroupModel::sync()
+{
+    auto *core = KlashCore::instance();
+    QVector<KlashProxy> next;
+    QString now;
+
+    if (const KlashProxy *group = core->proxy(m_group)) {
+        now = group->now;
+        next.reserve(group->members.size());
+        for (const QString &member : group->members) {
+            if (const KlashProxy *p = core->proxy(member)) {
+                next.append(*p);
+            } else {
+                KlashProxy placeholder;
+                placeholder.name = member;
+                next.append(placeholder);
+            }
+        }
+    }
+
+    const int before = m_rows.size();
+    applyProxyRows(this, m_rows, next);
+    if (before != m_rows.size()) {
+        Q_EMIT countChanged();
+    }
+    if (m_now != now) {
+        m_now = now;
+        Q_EMIT nowChanged();
+    }
 }

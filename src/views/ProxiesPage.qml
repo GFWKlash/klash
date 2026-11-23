@@ -348,8 +348,8 @@ Maui.Page
                         label1.text: model.name
                                      + (model.supportUdp ? "  ·  UDP" : "")
                         label2.text: model.typeString
-                        label3.text: (model.delay > 0 && model.delay < 0xFFFF) ? model.delay + " ms"
-                                    : (model.delay === 0 ? i18n("timeout") : "—")
+                        label3.text: model.delay > 0 ? model.delay + " ms"
+                                    : (model.delay < 0 ? i18n("timeout") : "—")
                         label3.color: Klash.KlashTheme.delayColor(model.delay)
                         label3.font.bold: true
 

@@ -8,16 +8,15 @@
 
 #include <QAbstractListModel>
 #include <QStringList>
+#include <QVector>
 
-/*
- * Exposes the member nodes of one proxy group, including the group's
- * current selection. Set the group property to (re)build the list and
- * call refresh() to re-read live values such as delays.
- */
+#include "KlashCoreClient.h"
+
+// Members of one proxy group, in config order. Reads KlashCore's snapshot
+// and follows it automatically.
 class ProxyGroupModel : public QAbstractListModel
 {
     Q_OBJECT
-
     Q_PROPERTY(QString group READ group WRITE setGroup NOTIFY groupChanged)
     Q_PROPERTY(QString now READ now NOTIFY nowChanged)
     Q_PROPERTY(int count READ count NOTIFY countChanged)
@@ -43,10 +42,14 @@ public:
     QString now() const;
     int count() const;
 
+    // Re-reads the snapshot from the core (kept for QML callers)
     Q_INVOKABLE void refresh();
-    // Cached member names of the current group, e.g. for streaming a
-    // per-node delay test from QML
+    // Member names of the current group, e.g. for streaming a per-node
+    // delay test from QML
     Q_INVOKABLE QStringList memberNames() const;
+
+    void beginResetModelPublic() { beginResetModel(); }
+    void endResetModelPublic() { endResetModel(); }
 
 signals:
     void groupChanged();
@@ -54,7 +57,9 @@ signals:
     void countChanged();
 
 private:
+    void sync();
+
     QString m_group;
-    QStringList m_members;
     QString m_now;
+    QVector<KlashProxy> m_rows;
 };

@@ -17,11 +17,7 @@
 #include <QQmlContext>
 #include <QtQml/QQmlEngine>
 #include <QQuickStyle>
-#include <QDir>
-#include <QStandardPaths>
 #include <QDebug>
-
-#include <cstdlib>
 
 #include <QtPlugin>
 
@@ -43,20 +39,9 @@ Q_IMPORT_PLUGIN(QmlShapesPlugin)
 Q_IMPORT_PLUGIN(QtQuickEffectsPlugin)
 #endif
 
+#include "KlashApp.h"
 #include "KlashCore.h"
-#include "ProfileController.h"
-#include "KlashTheme.h"
-#include "Nav.h"
-#include "ProxiesModel.h"
-#include "ProxyGroupModel.h"
-#include "ConnectionsModel.h"
-#include "LogModel.h"
-#include "RulesModel.h"
-#include "StringSortFilterProxyModel.h"
-#include "KlashRedirectLog.h"
-#include "clash.h"
-
-#define KLASH_URI "org.maui.klash"
+#include "VpnController.h"
 
 int main(int argc, char *argv[])
 {
@@ -77,26 +62,10 @@ int main(int argc, char *argv[])
     QQuickStyle::setStyle(QStringLiteral("Material")); // desktop development
 #endif
 
-    const QString coreHome = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/core";
-    QDir().mkpath(coreHome);
-    setClashHomeDir(coreHome.toUtf8().data());
-    initClashCore();
-
-    // Core log -> the in-app log model
-    KlashRedirectLog logRedirector;
-    logRedirector.enableRedirect();
+    KlashApp::initializeCore();
 
     QQmlApplicationEngine engine;
-    qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "KlashCore", KlashCore::instance());
-    qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "Profiles", ProfileController::instance());
-    qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "Logs", LogModel::instance());
-    qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "Nav", Nav::instance());
-    qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "KlashTheme", KlashTheme::instance());
-    qmlRegisterType<ProxiesModel>(KLASH_URI, 1, 0, "ProxiesModel");
-    qmlRegisterType<ProxyGroupModel>(KLASH_URI, 1, 0, "ProxyGroupModel");
-    qmlRegisterType<ConnectionsModel>(KLASH_URI, 1, 0, "ConnectionsModel");
-    qmlRegisterType<RulesModel>(KLASH_URI, 1, 0, "RulesModel");
-    qmlRegisterType<StringSortFilterProxyModel>(KLASH_URI, 1, 0, "SortFilterProxyModel");
+    KlashApp::registerQmlTypes();
 
     engine.load(QUrl(QStringLiteral("qrc:/org/maui/klash/mobile/MobileMain.qml")));
     if (engine.rootObjects().isEmpty()) {
@@ -112,7 +81,12 @@ int main(int argc, char *argv[])
             "initialTab", QString::fromLocal8Bit(snapshotTab).toInt());
     }
 
-    KlashCore::instance()->startCore();
+    // With a VPN available the user connects explicitly (Android shows a
+    // consent dialog the first time); otherwise run as a local proxy
+    auto *vpn = VpnController::instance();
+    if (!vpn->supported() && KlashCore::instance()->startCoreAtLaunch()) {
+        KlashCore::instance()->startCore();
+    }
 
     // Snapshot hook: KLASH_SNAPSHOT=<png path> grabs the window and exits
     const QByteArray snapshotPath = qgetenv("KLASH_SNAPSHOT");

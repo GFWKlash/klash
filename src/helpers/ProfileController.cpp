@@ -19,10 +19,9 @@
 #include <QStandardPaths>
 #include <QUuid>
 
-#include <cstdlib>
-
-#include "clash.h"
 #include "KlashCore.h"
+#include "KlashCoreClient.h"
+#include "KlashPaths.h"
 
 namespace
 {
@@ -58,12 +57,12 @@ ProfileController *ProfileController::instance()
 
 QString ProfileController::profilesDir() const
 {
-    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/profiles";
+    return KlashPaths::profilesDir();
 }
 
 QString ProfileController::indexPath() const
 {
-    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/profiles.json";
+    return KlashPaths::dataDir() + QStringLiteral("/profiles.json");
 }
 
 void ProfileController::loadIndex()
@@ -134,11 +133,9 @@ QString ProfileController::activeProfilePath() const
 
 bool ProfileController::verifyContent(const QByteArray &content)
 {
-    char *result = verifyClashConfig(const_cast<char *>(content.constData()));
-    const QString resultText = QString::fromUtf8(result);
-    free(result);
-    if (resultText != QStringLiteral("success")) {
-        Q_EMIT profileError(resultText);
+    const QString error = KlashCoreClient::instance()->verify(content);
+    if (!error.isEmpty()) {
+        Q_EMIT profileError(error);
         return false;
     }
     return true;
@@ -300,16 +297,9 @@ void ProfileController::updateProfile(const QString &id)
 
 bool ProfileController::reloadRunningCore(const QString &path)
 {
-    if (!KlashCore::instance()->coreRunning()) {
-        return true;
-    }
-
-    QByteArray pathBytes = path.toUtf8();
-    char *result = clashUpdateConfig(pathBytes.data());
-    const QString resultText = QString::fromUtf8(result);
-    free(result);
-    if (resultText != QStringLiteral("success")) {
-        Q_EMIT profileError(resultText);
+    const QString error = KlashCore::instance()->reloadConfig(path);
+    if (!error.isEmpty()) {
+        Q_EMIT profileError(error);
         return false;
     }
     return true;

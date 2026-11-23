@@ -32,24 +32,18 @@ endif()
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
+include(${KLASH_SRC}/core/backend.cmake)
+
 set(mobile_SRCS
     mobile_main.cpp
-    ${KLASH_SRC}/helpers/KlashCore.cpp
-    ${KLASH_SRC}/helpers/ProfileController.cpp
-    ${KLASH_SRC}/helpers/KlashTheme.cpp
-    ${KLASH_SRC}/helpers/Nav.cpp
-    # system proxy helpers need QProcess, which iOS forbids
-    $<$<NOT:$<PLATFORM_ID:iOS>>:${KLASH_SRC}/helpers/MacOSDesktopProxyHelper.cpp>
-    $<$<NOT:$<PLATFORM_ID:iOS>>:${KLASH_SRC}/helpers/UnixDesktopProxyHelper.cpp>
-    ${KLASH_SRC}/models/ProxiesModel.cpp
-    ${KLASH_SRC}/models/ProxyGroupModel.cpp
-    ${KLASH_SRC}/models/ConnectionsModel.cpp
-    ${KLASH_SRC}/models/LogModel.cpp
-    ${KLASH_SRC}/models/RulesModel.cpp
-    ${KLASH_SRC}/models/StringSortFilterProxyModel.cpp
-    ${KLASH_SRC}/log/KlashRedirectLog.cpp
+    ${KLASH_BACKEND_SRCS}
     ${KLASH_SRC}/lib_assets.qrc
     )
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    list(APPEND mobile_SRCS
+        ${KLASH_SRC}/core/VpnController_ios.mm
+        ${KLASH_SRC}/core/KlashPaths_ios.mm)
+endif()
 
 # qt_add_executable + manual finalization: finalize wires in the static
 # QML plugins with their init objects BEFORE our own links, avoiding the
@@ -102,12 +96,8 @@ if(KLASH_CORE_LIB MATCHES "\\.so$")
 endif()
 
 target_include_directories(klash_mobile PRIVATE
-    ${KLASH_SRC}
-    ${KLASH_SRC}/helpers
-    ${KLASH_SRC}/models
-    ${KLASH_SRC}/log
-    ${KLASH_CLASH}
-    ${CMAKE_SOURCE_DIR}/clash)
+    ${KLASH_BACKEND_INCLUDES}
+    ${KLASH_CLASH})
 
 qt_finalize_executable(klash_mobile)
 

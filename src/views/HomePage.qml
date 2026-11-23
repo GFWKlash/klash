@@ -118,8 +118,8 @@ Maui.Page
                         {
                             opacity: 0.7
                             text: Klash.KlashCore.coreRunning
-                                  ? Klash.KlashCore.coreVersion + " · " + Klash.KlashCore.externalController
-                                    + " · " + i18n("mixed port %1").arg(Klash.KlashCore.mixedPort)
+                                  ? Klash.KlashCore.coreVersion
+                                    + " · " + i18n("proxy at 127.0.0.1:%1").arg(Klash.KlashCore.mixedPort)
                                   : Klash.KlashCore.coreVersion
                         }
                     }

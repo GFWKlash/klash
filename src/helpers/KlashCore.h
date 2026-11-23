@@ -6,12 +6,20 @@
 
 #pragma once
 
+#include <QHash>
 #include <QObject>
 #include <QSettings>
 #include <QTimer>
+#include <QVector>
+
+#include "KlashCoreClient.h"
 
 class SystemProxyHelper;
 
+// GUI-facing state of the embedded core: lifecycle, general settings,
+// traffic and the proxy snapshot the proxy models read from. All core
+// access goes through KlashCoreClient; this class adds caching, signals
+// and threading so QML property reads never reach the core.
 class KlashCore : public QObject
 {
     Q_OBJECT
@@ -20,6 +28,8 @@ class KlashCore : public QObject
     Q_PROPERTY(bool coreStarting READ coreStarting NOTIFY coreStartingChanged)
     Q_PROPERTY(QString coreVersion READ coreVersion CONSTANT)
     Q_PROPERTY(QString configPath READ configPath CONSTANT)
+    // True while the core reads packets from a platform TUN (mobile VPN)
+    Q_PROPERTY(bool tunActive READ tunActive NOTIFY coreRunningChanged)
     Q_PROPERTY(int mode READ mode WRITE setMode NOTIFY modeChanged)
     Q_PROPERTY(int mixedPort READ mixedPort WRITE setMixedPort NOTIFY portsChanged)
     Q_PROPERTY(int httpPort READ httpPort WRITE setHttpPort NOTIFY portsChanged)
@@ -35,7 +45,8 @@ class KlashCore : public QObject
     // When set the OS proxy settings follow the core lifecycle
     Q_PROPERTY(bool systemProxyFollowsCore READ systemProxyFollowsCore WRITE setSystemProxyFollowsCore NOTIFY systemProxyFollowsCoreChanged)
     Q_PROPERTY(bool systemProxyActive READ systemProxyActive NOTIFY systemProxyActiveChanged)
-    Q_PROPERTY(QString externalController READ externalController NOTIFY externalControllerChanged)
+    // False on platforms without a system proxy API (mobile)
+    Q_PROPERTY(bool systemProxySupported READ systemProxySupported CONSTANT)
     Q_PROPERTY(qint64 realtimeUp READ realtimeUp NOTIFY realtimeTrafficChanged)
     Q_PROPERTY(qint64 realtimeDown READ realtimeDown NOTIFY realtimeTrafficChanged)
     Q_PROPERTY(qint64 totalUp READ totalUp NOTIFY totalTrafficChanged)
@@ -45,8 +56,12 @@ class KlashCore : public QObject
 public:
     static KlashCore *instance();
 
+    // Points the core at its home dir; call once before anything else
+    void initialize(const QString &homeDir);
+
     bool coreRunning() const;
     bool coreStarting() const;
+    bool tunActive() const;
     QString coreVersion() const;
     QString configPath() const;
     int mode() const;
@@ -64,22 +79,33 @@ public:
     bool systemProxyFollowsCore() const;
     void setSystemProxyFollowsCore(bool follows);
     bool systemProxyActive() const;
-    QString externalController() const;
-    QString secret() const;
+    bool systemProxySupported() const;
     qint64 realtimeUp() const;
     qint64 realtimeDown() const;
     qint64 totalUp() const;
     qint64 totalDown() const;
     QString lastError() const;
 
+    // Starts the core as a local proxy (desktop, or mobile without VPN)
     Q_INVOKABLE void startCore();
+    // Starts the core on a TUN descriptor owned by the platform VPN
+    void startCoreWithTun(int tunFd);
     Q_INVOKABLE void stopCore();
+    // For a core that another process started (iOS Network Extension):
+    // mark it running and load its state through the current transport,
+    // or forget it again without sending a stop
+    void attachRunningCore(bool tun);
+    void detachCore();
+    // Switches the running core to another config file and re-reads the
+    // state it changes (mode, ports, proxies). Returns the error, if any;
+    // a no-op returning success when the core is stopped.
+    QString reloadConfig(const QString &path);
     // Use a specific config file for the next start (profile support);
     // an empty path falls back to the default config
     Q_INVOKABLE void setConfigOverride(const QString &path);
+    QString configOverride() const;
     // Mode enum follows mihomo: Global=0, Rule=1, Direct=2
     Q_INVOKABLE bool setMode(int mode);
-    Q_INVOKABLE QString getConfigsJson() const;
 
     // Select the active node of a proxy group
     Q_INVOKABLE bool selectProxy(const QString &group, const QString &name);
@@ -87,6 +113,13 @@ public:
     Q_INVOKABLE void testProxy(const QString &name);
     // Async parallel delay test of a whole proxy group
     Q_INVOKABLE void testGroup(const QString &group);
+
+    // Proxy snapshot shared by the proxy models; refreshProxies() re-reads
+    // it from the core and emits proxiesChanged only when it changed
+    Q_INVOKABLE void refreshProxies();
+    const QVector<KlashProxy> &proxies() const;
+    // nullptr when unknown
+    const KlashProxy *proxy(const QString &name) const;
 
     // Apply / clear the OS-wide proxy settings
     Q_INVOKABLE bool applySystemProxy();
@@ -111,7 +144,6 @@ signals:
     void startCoreAtLaunchChanged();
     void systemProxyFollowsCoreChanged();
     void systemProxyActiveChanged();
-    void externalControllerChanged();
     void realtimeTrafficChanged();
     void totalTrafficChanged();
     void lastErrorChanged();
@@ -121,20 +153,24 @@ signals:
     // The configured mixed port was busy and the core bound another one
     void mixedPortFallback(int requested, int actual);
     void proxiesChanged();
+    // The running core switched to another config file (profile switch)
+    void configReloaded();
     void proxyTested(const QString &name);
     void groupTested(const QString &group);
 
 private:
     explicit KlashCore(QObject *parent = nullptr);
 
+    void start(int tunFd);
     void setCoreRunning(bool running);
     void setCoreStarting(bool starting);
     void setLastError(const QString &error);
-    void readModeFromCore();
-    void readPortsFromCore();
+    void setGeneral(const KlashGeneral &general);
+    void patch(const QJsonObject &fields);
     void updateTraffic();
     void applySystemProxyForState();
     void setSystemProxyDirty(bool dirty);
+    void setProxies(const QVector<KlashProxy> &proxies);
 
     QTimer m_trafficTimer;
     SystemProxyHelper *m_systemProxyHelper = nullptr;
@@ -143,17 +179,15 @@ private:
 
     bool m_coreRunning = false;
     bool m_coreStarting = false;
+    bool m_tunActive = false;
     QString m_coreVersion;
     QString m_configPath;
     QString m_configOverride;
-    int m_mode = -1;
-    int m_mixedPort = 0;
+    KlashGeneral m_general;
     bool m_startCoreAtLaunch = true;
-    QString m_externalController;
-    QString m_secret;
-    qint64 m_realtimeUp = 0;
-    qint64 m_realtimeDown = 0;
-    qint64 m_totalUp = 0;
-    qint64 m_totalDown = 0;
+    KlashTraffic m_traffic;
     QString m_lastError;
+
+    QVector<KlashProxy> m_proxies;
+    QHash<QString, int> m_proxyIndex;
 };

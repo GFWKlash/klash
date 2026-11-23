@@ -29,20 +29,9 @@
 
 #include "../klash_version.h"
 
-#include <clash.h>
-#include <iostream>
-
+#include <KlashApp.h>
 #include <KlashCore.h>
 #include <ProfileController.h>
-#include <KlashTheme.h>
-#include <Nav.h>
-#include <ProxiesModel.h>
-#include <ProxyGroupModel.h>
-#include <ConnectionsModel.h>
-#include <LogModel.h>
-#include <RulesModel.h>
-#include <StringSortFilterProxyModel.h>
-#include <KlashRedirectLog.h>
 
 #define KLASH_URI "org.maui.klash"
 
@@ -77,12 +66,9 @@ int main(int argc, char *argv[])
 
     KLocalizedString::setApplicationDomain("klash");
 
-    // Prepare core version for the About data
-    char *clashVersionString = getClashVersion();
-    QString qClashVersionString("clash ");
-    qClashVersionString += clashVersionString;
-    qDebug() << "[Clash] Core version" << clashVersionString;
-    free(clashVersionString);
+    // The core must be initialised before anything reads its state
+    KlashApp::initializeCore();
+    const QString qClashVersionString = QStringLiteral("mihomo ") + KlashCore::instance()->coreVersion();
 
     KAboutData about(QStringLiteral("klash"), i18n("Klash"), KLASH_VERSION_STRING, i18n("A Clash frontend."), KAboutLicense::LGPL_V3, i18n("© 2021-%1 Maui Development Team", QString::number(QDate::currentDate().year())), QString(GIT_BRANCH) + "/" + QString(GIT_COMMIT_HASH));
     about.addAuthor(i18n("GFWK"), i18n("Developer"), QStringLiteral("gofuwako@gmail.com"));
@@ -103,32 +89,12 @@ int main(int argc, char *argv[])
     about.processCommandLine(&parser);
     const QStringList args = parser.positionalArguments();
 
-    // Redirect core logs into the Qt logging categories
-    KlashRedirectLog logRedirector;
-    logRedirector.enableRedirect();
-
-    // Isolate the core home dir inside the app data location, then set the
-    // config file path (must happen before KlashCore reads it)
-    const QString coreHome = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/core";
-    QDir().mkpath(coreHome);
-    setClashHomeDir(coreHome.toUtf8().data());
-    initClashCore();
-
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextObject(new KLocalizedContext(&engine));
 #ifdef KLASH_QML_IMPORT_DIR
     engine.addImportPath(QStringLiteral(KLASH_QML_IMPORT_DIR));
 #endif
-    qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "KlashCore", KlashCore::instance());
-    qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "Profiles", ProfileController::instance());
-    qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "Logs", LogModel::instance());
-    qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "Nav", Nav::instance());
-    qmlRegisterSingletonInstance(KLASH_URI, 1, 0, "KlashTheme", KlashTheme::instance());
-    qmlRegisterType<ProxiesModel>(KLASH_URI, 1, 0, "ProxiesModel");
-    qmlRegisterType<ProxyGroupModel>(KLASH_URI, 1, 0, "ProxyGroupModel");
-    qmlRegisterType<ConnectionsModel>(KLASH_URI, 1, 0, "ConnectionsModel");
-    qmlRegisterType<RulesModel>(KLASH_URI, 1, 0, "RulesModel");
-    qmlRegisterType<StringSortFilterProxyModel>(KLASH_URI, 1, 0, "SortFilterProxyModel");
+    KlashApp::registerQmlTypes();
 
     // Daemonize the backend and notifier
 #if defined(Q_OS_ANDROID) || defined(Q_OS_IOS)

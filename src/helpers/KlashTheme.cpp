@@ -91,9 +91,11 @@ QColor KlashTheme::interactiveColor() const
 
 QColor KlashTheme::delayColor(int delay) const
 {
-    // 0xFFFF (65535) is the core's "unknown" sentinel
-    if (delay <= 0 || delay >= 0xFFFF)
+    // 0 = never tested, negative = the last test failed
+    if (delay == 0)
         return unknownColor();
+    if (delay < 0)
+        return errorColor();
     if (delay < 200)
         return successColor();
     if (delay < 500)
