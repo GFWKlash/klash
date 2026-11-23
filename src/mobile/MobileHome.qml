@@ -15,15 +15,22 @@ Pane
 {
     id: control
 
+    leftPadding: 20
+    rightPadding: 20
+    topPadding: 8
+
     readonly property bool vpnMode: Klash.Vpn.supported
     readonly property bool running: Klash.KlashCore.coreRunning
     readonly property bool busy: Klash.KlashCore.coreStarting || Klash.Vpn.busy
 
+    // Empty when no profile is active: the core then runs the built-in
+    // config, which sends everything direct
     readonly property string activeProfileName:
     {
         const entry = Klash.Profiles.profiles.find(p => p.id === Klash.Profiles.activeProfile)
-        return entry ? entry.name : qsTr("Default configuration")
+        return entry ? entry.name : ""
     }
+    readonly property bool hasProfile: activeProfileName.length > 0
 
     function toggleConnection()
     {
@@ -87,6 +94,8 @@ Pane
                 text: !control.running
                       ? (control.vpnMode ? qsTr("Routes the traffic of every app through the proxy.")
                                          : qsTr("Starts a local proxy other apps can use."))
+                      : !control.hasProfile
+                        ? qsTr("No profile: all traffic goes direct.")
                       : Klash.KlashCore.tunActive
                         ? qsTr("All traffic goes through %1").arg(control.activeProfileName)
                         : qsTr("Local proxy at 127.0.0.1:%1 · %2").arg(Klash.KlashCore.mixedPort)
@@ -202,11 +211,29 @@ Pane
 
         Label
         {
-            visible: !control.running && _groupsModel.count === 0
+            visible: control.hasProfile && !control.running && _groupsModel.count === 0
             Layout.fillWidth: true
             opacity: 0.6
             wrapMode: Text.Wrap
             text: qsTr("Connect to pick nodes for the groups of %1.").arg(control.activeProfileName)
+        }
+
+        // First run: nothing to route through yet
+        EmptyState
+        {
+            Layout.fillWidth: true
+            Layout.topMargin: 16
+            visible: !control.hasProfile
+            title: qsTr("No profile yet")
+            description: qsTr("Import a subscription to route traffic through your proxies. "
+                              + "Without one, connecting sends everything direct.")
+
+            Button
+            {
+                highlighted: true
+                text: qsTr("Import a profile")
+                onClicked: root.showTab(2)
+            }
         }
     }
     }

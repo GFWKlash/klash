@@ -36,18 +36,36 @@ Rectangle
     {
         _label.text = message
         _isError = error
-        if (error)
-            _dismissTimer.stop()
-        else
+        _dismissTimer.interval = error ? errorTimeout : 3000
+        if (_dismissTimer.interval > 0)
             _dismissTimer.restart() // re-showing resets the countdown
+        else
+            _dismissTimer.stop()
         opacity = 1
     }
+
+    function dismiss()
+    {
+        _dismissTimer.stop()
+        opacity = 0
+    }
+
+    // ms before an error hides itself; 0 keeps it until closed (desktop,
+    // where errors must not slip by unnoticed). Mobile uses a timeout:
+    // a sticky bar there covers controls and follows across tabs
+    property int errorTimeout: 0
+    // Qt.BottomEdge (desktop) or Qt.TopEdge (mobile: clear of the tab
+    // bar and of the input fields that sit at the bottom of pages)
+    property int edge: Qt.BottomEdge
+    // Space to keep clear at the top edge (status bar / notch)
+    property real topInset: 0
 
     property bool _isError: false
 
     anchors.horizontalCenter: parent ? parent.horizontalCenter : undefined
-    anchors.bottom: parent ? parent.bottom : undefined
-    anchors.bottomMargin: 24
+    y: !parent ? 0
+       : edge === Qt.TopEdge ? topInset + 8
+       : parent.height - height - 24
 
     width: Math.min(parent ? parent.width - 48 : 480, 480)
     height: _row.implicitHeight + 20
@@ -70,6 +88,12 @@ Rectangle
         id: _dismissTimer
         interval: 3000
         onTriggered: control.opacity = 0
+    }
+
+    // Tapping anywhere on the bar dismisses it
+    TapHandler
+    {
+        onTapped: control.dismiss()
     }
 
     RowLayout
@@ -102,7 +126,7 @@ Rectangle
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
             }
-            onClicked: control.opacity = 0
+            onClicked: control.dismiss()
         }
     }
 }

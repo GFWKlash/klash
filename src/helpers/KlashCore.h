@@ -167,6 +167,9 @@ private:
     void setLastError(const QString &error);
     void setGeneral(const KlashGeneral &general);
     void patch(const QJsonObject &fields);
+    // Re-applies the mode and log level the user picked: they outlive core
+    // restarts and can be chosen before the core runs
+    void applyPreferences();
     void updateTraffic();
     void applySystemProxyForState();
     void setSystemProxyDirty(bool dirty);
@@ -185,6 +188,8 @@ private:
     QString m_configOverride;
     KlashGeneral m_general;
     bool m_startCoreAtLaunch = true;
+    int m_preferredMode = -1; // -1: follow the profile
+    int m_preferredLogLevel = -1; // -1: follow the profile
     KlashTraffic m_traffic;
     QString m_lastError;
 

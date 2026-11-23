@@ -16,6 +16,10 @@ Pane
 {
     id: control
 
+    leftPadding: 20
+    rightPadding: 20
+    topPadding: 4
+
     Klash.ConnectionsModel
     {
         id: _connModel
@@ -43,14 +47,14 @@ Pane
         anchors.fill: parent
         spacing: 0
 
-        TabBar
+        SegmentedControl
         {
             id: _dataTabBar
             Layout.fillWidth: true
-
-            TabButton { text: qsTr("Connections") }
-            TabButton { text: qsTr("Logs") }
-            TabButton { text: qsTr("Rules") }
+            Layout.bottomMargin: 4
+            model: [qsTr("Connections"), qsTr("Logs"), qsTr("Rules")]
+            currentIndex: 0
+            onActivated: (index) => currentIndex = index
         }
 
         StackLayout
@@ -71,7 +75,8 @@ Pane
                     {
                         id: _connSearch
                         Layout.fillWidth: true
-                        Layout.margins: 8
+                        Layout.topMargin: 8
+                        Layout.bottomMargin: 8
                         placeholderText: qsTr("Search host, rule, chain")
                     }
 
@@ -87,9 +92,9 @@ Pane
                     Label
                     {
                         Layout.fillWidth: true
-                        leftPadding: 16
+                        visible: _connProxy.count > 0
                         opacity: 0.6
-                        text: qsTr("%1 active connections").arg(_connProxy.count)
+                        text: qsTr("%n active connection(s)", "", _connProxy.count)
                     }
 
                     EmptyState
@@ -100,7 +105,7 @@ Pane
                         title: _connSearch.text.length > 0 ? qsTr("No matching connections")
                                                            : qsTr("No active connections")
                         description: _connSearch.text.length > 0
-                                     ? qsTr("Nothing matches %1.", _connSearch.text)
+                                     ? qsTr("Nothing matches %1.").arg(_connSearch.text)
                                      : qsTr("Connections routed through the core show up here in real time.")
                     }
 
@@ -120,6 +125,10 @@ Pane
                             required property int index
 
                             width: ListView.view.width
+
+                            leftPadding: 0
+
+                            rightPadding: 0
                             height: 64
 
                             contentItem: RowLayout
@@ -191,7 +200,8 @@ Pane
                     RowLayout
                     {
                         Layout.fillWidth: true
-                        Layout.margins: 8
+                        Layout.topMargin: 8
+                        Layout.bottomMargin: 8
 
                         ComboBox
                         {
@@ -302,7 +312,8 @@ Pane
                     {
                         id: _rulesSearch
                         Layout.fillWidth: true
-                        Layout.margins: 8
+                        Layout.topMargin: 8
+                        Layout.bottomMargin: 8
                         placeholderText: qsTr("Search payload, type")
                     }
 
@@ -318,9 +329,9 @@ Pane
                     Label
                     {
                         Layout.fillWidth: true
-                        leftPadding: 16
+                        visible: _rulesProxy.count > 0
                         opacity: 0.6
-                        text: qsTr("%1 rules").arg(_rulesProxy.count)
+                        text: qsTr("%n rule(s)", "", _rulesProxy.count)
                     }
 
                     EmptyState
@@ -331,7 +342,7 @@ Pane
                         title: _rulesSearch.text.length > 0 ? qsTr("No matching rules")
                                                             : qsTr("No rules")
                         description: _rulesSearch.text.length > 0
-                                     ? qsTr("Nothing matches %1.", _rulesSearch.text)
+                                     ? qsTr("Nothing matches %1.").arg(_rulesSearch.text)
                                      : qsTr("The routing rules of the active profile show up here.")
                     }
 
@@ -351,6 +362,10 @@ Pane
                             required property int index
 
                             width: ListView.view.width
+
+                            leftPadding: 0
+
+                            rightPadding: 0
                             height: 56
 
                             contentItem: ColumnLayout

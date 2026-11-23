@@ -26,6 +26,27 @@ ApplicationWindow
     property int initialTab: -1
     onInitialTabChanged: if (initialTab >= 0) _tabBar.currentIndex = initialTab
 
+    // Large page title, the iOS/Material convention: says where you are.
+    // A Pane so it has the page color and pads for the status bar itself
+    header: Pane
+    {
+        topPadding: root.SafeArea.margins.top + 8
+        bottomPadding: 4
+        leftPadding: 20
+        rightPadding: 20
+
+        Label
+        {
+            width: parent.width
+            elide: Text.ElideRight
+            font.pointSize: 26
+            font.weight: Font.Bold
+            // Home carries the app name, the other pages their tab name
+            text: _tabBar.currentIndex === 0 ? qsTr("Klash")
+                : (_tabBar.currentItem ? _tabBar.currentItem.text : "")
+        }
+    }
+
     // Mobile navigation: bottom tabs (thumb reach), no hover-dependent UI.
     // The page set comes from the Nav registry so the mobile and desktop
     // apps always expose the same pages with the same names (docs/UX.md §2.4)
@@ -35,6 +56,10 @@ ApplicationWindow
 
         // Clear of the gesture bar / home indicator
         bottomPadding: root.SafeArea.margins.bottom
+        // Native tab bars stay under the keyboard instead of riding on it
+        visible: !Qt.inputMethod.visible
+        // Feedback belongs to the page it came from
+        onCurrentIndexChanged: _snackbar.dismiss()
 
         Repeater
         {
@@ -75,6 +100,17 @@ ApplicationWindow
     Snackbar
     {
         id: _snackbar
+        // Over the whole window, so it lands on the page title (under the
+        // status bar) rather than on the page's first controls
+        parent: Overlay.overlay
+        edge: Qt.TopEdge
+        topInset: root.SafeArea.margins.top
+        errorTimeout: 6000
+    }
+
+    function showTab(index)
+    {
+        _tabBar.currentIndex = index
     }
 
     function notify(message)

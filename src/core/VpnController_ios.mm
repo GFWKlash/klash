@@ -28,6 +28,43 @@ namespace
 
 constexpr double kRelayTimeoutSeconds = 5.0;
 
+// Turns an NE error into a sentence a user can act on; the system text
+// ("IPC failed", "permission denied") only goes in parentheses
+QString describeVpnError(NSError *error, const QString &fallback)
+{
+    if (!error) {
+        return fallback;
+    }
+    const QString detail = QString::fromNSString(error.localizedDescription);
+    QString message;
+    if ([error.domain isEqualToString:NEVPNErrorDomain]) {
+        switch (error.code) {
+        case NEVPNErrorConfigurationInvalid:
+        case NEVPNErrorConfigurationUnknown:
+            message = QObject::tr("The VPN configuration is invalid. Remove Klash in Settings > VPN and connect again.");
+            break;
+        case NEVPNErrorConfigurationDisabled:
+            message = QObject::tr("The Klash VPN is turned off in Settings > VPN.");
+            break;
+        case NEVPNErrorConnectionFailed:
+            message = QObject::tr("The VPN could not connect.");
+            break;
+        case NEVPNErrorConfigurationStale:
+            message = QObject::tr("The VPN configuration changed in the meantime. Try again.");
+            break;
+        case NEVPNErrorConfigurationReadWriteFailed:
+            message = QObject::tr("Klash is not allowed to add a VPN configuration.");
+            break;
+        default:
+            break;
+        }
+    }
+    if (message.isEmpty()) {
+        message = fallback;
+    }
+    return detail.isEmpty() ? message : QStringLiteral("%1 (%2)").arg(message, detail);
+}
+
 // klashCall over the provider message channel of a connected tunnel
 class TunnelTransport : public KlashCoreTransport
 {
@@ -124,15 +161,17 @@ public:
 
         withManager(YES, ^(NETunnelProviderManager *manager, NSError *error) {
             if (!manager) {
-                m_controller->onVpnStopped(error ? QString::fromNSString(error.localizedDescription)
-                                                 : QStringLiteral("cannot create the VPN configuration"));
+                m_controller->onVpnStopped(
+                    // Typically an unsigned build or a simulator: no NE entitlement
+                    describeVpnError(error, QObject::tr("The VPN could not be set up. This build may lack "
+                                                        "the Network Extension permission.")));
                 return;
             }
             observe(manager);
             NSError *startError = nil;
             NETunnelProviderSession *session = (NETunnelProviderSession *)manager.connection;
             if (![session startVPNTunnelWithOptions:options andReturnError:&startError]) {
-                m_controller->onVpnStopped(QString::fromNSString(startError.localizedDescription));
+                m_controller->onVpnStopped(describeVpnError(startError, QObject::tr("The VPN could not start.")));
             }
         });
     }
@@ -233,7 +272,8 @@ private:
     {
         if (@available(iOS 16.0, *)) {
             [connection fetchLastDisconnectErrorWithCompletionHandler:^(NSError *error) {
-                m_controller->onVpnStopped(error ? QString::fromNSString(error.localizedDescription) : QString());
+                m_controller->onVpnStopped(error ? describeVpnError(error, QObject::tr("The VPN disconnected."))
+                                                 : QString());
             }];
         } else {
             m_controller->onVpnStopped(QString());

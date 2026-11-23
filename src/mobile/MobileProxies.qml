@@ -14,6 +14,10 @@ Pane
 {
     id: control
 
+    leftPadding: 20
+    rightPadding: 20
+    topPadding: 0
+
     // Full proxy browser with drill-in
     property string currentGroup: ""
 
@@ -84,20 +88,48 @@ Pane
         }
 
         // ---- Group list ----
+        EmptyState
+        {
+            Layout.fillWidth: true
+            Layout.topMargin: 32
+            visible: control.currentGroup.length === 0 && _groupsModel.count === 0
+            title: Klash.KlashCore.coreRunning ? qsTr("No proxy groups")
+                                               : qsTr("Not connected")
+            description: Klash.KlashCore.coreRunning
+                         ? qsTr("The active profile defines no proxy groups.")
+                         : qsTr("Connect to pick the nodes of each proxy group.")
+
+            Button
+            {
+                visible: !Klash.KlashCore.coreRunning
+                highlighted: true
+                text: qsTr("Go to Home")
+                onClicked: root.showTab(0)
+            }
+        }
+
+        // Keeps the empty state at the top
+        Item
+        {
+            Layout.fillHeight: true
+            visible: control.currentGroup.length === 0 && _groupsModel.count === 0
+        }
+
         ListView
         {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: control.currentGroup.length === 0
+            visible: control.currentGroup.length === 0 && _groupsModel.count > 0
             model: _groupsModel
 
             header: Label
             {
-                x: 16
-                topPadding: 12
+                topPadding: 8
                 bottomPadding: 8
                 opacity: 0.6
-                text: qsTr("%1 proxy groups").arg(_groupsModel.count)
+                visible: _groupsModel.count > 0
+                height: visible ? implicitHeight : 0
+                text: qsTr("%n proxy group(s)", "", _groupsModel.count)
             }
 
             delegate: ItemDelegate
@@ -106,6 +138,10 @@ Pane
                 required property int index
 
                 width: ListView.view ? ListView.view.width : 0
+
+                leftPadding: 0
+
+                rightPadding: 0
                 height: 60
 
                 contentItem: RowLayout
@@ -142,8 +178,7 @@ Pane
 
             header: Label
             {
-                x: 16
-                topPadding: 12
+                topPadding: 8
                 bottomPadding: 8
                 opacity: 0.6
                 text: qsTr("now: %1").arg(_membersModel.now)
@@ -155,6 +190,10 @@ Pane
                 required property int index
 
                 width: ListView.view ? ListView.view.width : 0
+
+                leftPadding: 0
+
+                rightPadding: 0
                 height: 60
                 highlighted: model.name === _membersModel.now
 

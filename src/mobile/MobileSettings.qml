@@ -17,6 +17,10 @@ Pane
 {
     id: control
 
+    leftPadding: 20
+    rightPadding: 20
+    topPadding: 0
+
     ColumnLayout
     {
         width: parent.width
@@ -25,7 +29,6 @@ Pane
         // ---- Core ----
         Label
         {
-            leftPadding: 16
             topPadding: 8
             font.weight: Font.Bold
             text: qsTr("Core")
@@ -34,8 +37,6 @@ Pane
         RowLayout
         {
             Layout.fillWidth: true
-            Layout.leftMargin: 16
-            Layout.rightMargin: 16
             Layout.minimumHeight: 48
 
             Label { Layout.fillWidth: true; text: qsTr("Log level") }
@@ -43,11 +44,14 @@ Pane
             ComboBox
             {
                 model: [qsTr("Debug"), qsTr("Info"), qsTr("Warning"), qsTr("Error"), qsTr("Silent")]
-                currentIndex: Math.max(0, Klash.KlashCore.logLevel)
+                // logLevel is never -1: while stopped it reports the level
+                // the next start uses
+                currentIndex: Klash.KlashCore.logLevel
                 onActivated:
                 {
                     Klash.KlashCore.logLevel = currentIndex
-                    root.notify(qsTr("Applied"))
+                    root.notify(Klash.KlashCore.coreRunning ? qsTr("Applied")
+                                                            : qsTr("Applies when you connect"))
                 }
             }
         }
@@ -58,8 +62,6 @@ Pane
             // pop the system consent dialog at launch
             visible: !Klash.Vpn.supported
             Layout.fillWidth: true
-            Layout.leftMargin: 16
-            Layout.rightMargin: 16
             Layout.minimumHeight: 48
 
             Label { Layout.fillWidth: true; text: qsTr("Start the core at launch") }
@@ -78,7 +80,6 @@ Pane
         // ---- About ----
         Label
         {
-            leftPadding: 16
             topPadding: 8
             font.weight: Font.Bold
             text: qsTr("About")
@@ -87,8 +88,6 @@ Pane
         ColumnLayout
         {
             Layout.fillWidth: true
-            Layout.leftMargin: 16
-            Layout.rightMargin: 16
             spacing: 2
 
             Label { text: qsTr("Klash") }

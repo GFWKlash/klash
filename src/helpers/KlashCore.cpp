@@ -61,6 +61,8 @@ KlashCore::KlashCore(QObject *parent)
     QSettings settings;
     m_startCoreAtLaunch = settings.value(QStringLiteral("gui/startCoreAtLaunch"), true).toBool();
     m_systemProxyFollowsCore = settings.value(QStringLiteral("gui/systemProxyFollowsCore"), false).toBool();
+    m_preferredMode = settings.value(QStringLiteral("core/mode"), -1).toInt();
+    m_preferredLogLevel = settings.value(QStringLiteral("core/logLevel"), -1).toInt();
 
 #if defined(Q_OS_MAC) && !defined(Q_OS_IOS)
     m_systemProxyHelper = new MacOSDesktopProxyHelper();
@@ -143,7 +145,12 @@ QString KlashCore::configPath() const
 
 int KlashCore::mode() const
 {
-    return m_general.mode;
+    // While stopped, show the mode the next start will use
+    if (!m_coreRunning && m_preferredMode >= 0) {
+        return m_preferredMode;
+    }
+    // Never ran and nothing picked: mihomo's default, Rule
+    return m_general.mode >= 0 ? m_general.mode : 1;
 }
 
 int KlashCore::mixedPort() const
@@ -188,7 +195,15 @@ QString KlashCore::boundAddress() const
 
 int KlashCore::logLevel() const
 {
-    return m_general.logLevel;
+    if (m_coreRunning && m_general.logLevel >= 0) {
+        return m_general.logLevel;
+    }
+    // Stopped: what the next start will use - the user's choice, else
+    // the last level the core ran with, else mihomo's default (Info)
+    if (m_preferredLogLevel >= 0) {
+        return m_preferredLogLevel;
+    }
+    return m_general.logLevel >= 0 ? m_general.logLevel : 1;
 }
 
 bool KlashCore::startCoreAtLaunch() const
@@ -239,6 +254,9 @@ void KlashCore::setCoreRunning(bool running)
     }
     m_coreRunning = running;
     Q_EMIT coreRunningChanged();
+    // mode() and logLevel() read the preference while stopped
+    Q_EMIT modeChanged();
+    Q_EMIT coreSettingsChanged();
 }
 
 void KlashCore::setCoreStarting(bool starting)
@@ -364,6 +382,7 @@ void KlashCore::start(int tunFd)
                 setProxies(proxies);
                 m_tunActive = tunFd > 0;
                 setCoreRunning(true);
+                applyPreferences();
                 m_trafficTimer.start(1000);
                 Q_EMIT coreStarted();
 
@@ -416,6 +435,7 @@ void KlashCore::attachRunningCore(bool tun)
     m_tunActive = tun;
     // refreshProxies only reads from a running core: mark it first
     setCoreRunning(true);
+    applyPreferences();
     refreshProxies();
     m_trafficTimer.start(1000);
     Q_EMIT coreStarted();
@@ -447,6 +467,7 @@ QString KlashCore::reloadConfig(const QString &path)
         return error;
     }
     setGeneral(client()->general());
+    applyPreferences();
     refreshProxies();
     Q_EMIT configReloaded();
     return {};
@@ -454,8 +475,32 @@ QString KlashCore::reloadConfig(const QString &path)
 
 bool KlashCore::setMode(int mode)
 {
+    if (mode < 0 || mode > 2) {
+        return false;
+    }
+    m_preferredMode = mode;
+    QSettings().setValue(QStringLiteral("core/mode"), mode);
+    if (!m_coreRunning) {
+        // Applied when the core starts
+        Q_EMIT modeChanged();
+        return true;
+    }
     patch({{QStringLiteral("mode"), mode}});
     return m_general.mode == mode;
+}
+
+void KlashCore::applyPreferences()
+{
+    QJsonObject fields;
+    if (m_preferredMode >= 0 && m_preferredMode != m_general.mode) {
+        fields.insert(QStringLiteral("mode"), m_preferredMode);
+    }
+    if (m_preferredLogLevel >= 0 && m_preferredLogLevel != m_general.logLevel) {
+        fields.insert(QStringLiteral("logLevel"), m_preferredLogLevel);
+    }
+    if (!fields.isEmpty()) {
+        patch(fields);
+    }
 }
 
 void KlashCore::setMixedPort(int port)
@@ -504,6 +549,15 @@ void KlashCore::setBoundAddress(const QString &address)
 
 void KlashCore::setLogLevel(int level)
 {
+    if (level < 0 || level > 4) {
+        return;
+    }
+    m_preferredLogLevel = level;
+    QSettings().setValue(QStringLiteral("core/logLevel"), level);
+    if (!m_coreRunning) {
+        Q_EMIT coreSettingsChanged();
+        return;
+    }
     patch({{QStringLiteral("logLevel"), level}});
 }
 

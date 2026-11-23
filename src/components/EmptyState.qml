@@ -33,14 +33,26 @@ ColumnLayout
         text: control.title
     }
 
-    Label
+    // The description wraps in a centered column of at most 320px. Not
+    // Layout.maximumWidth (a layout inherits its children's maximum, which
+    // capped the whole state and pinned it left) and not padding derived
+    // from the width (a layout loop): a zero-implicit-width wrapper takes
+    // whatever width the host gives and the label sizes inside it
+    Item
     {
-        Layout.alignment: Qt.AlignHCenter
-        Layout.maximumWidth: 320
-        opacity: 0.6
-        horizontalAlignment: Text.AlignHCenter
-        wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-        text: control.description
+        Layout.fillWidth: true
+        implicitHeight: _description.implicitHeight
+
+        Label
+        {
+            id: _description
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.min(parent.width, 320)
+            opacity: 0.6
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+            text: control.description
+        }
     }
 
     RowLayout

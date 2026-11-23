@@ -15,6 +15,10 @@ Pane
 {
     id: control
 
+    leftPadding: 20
+    rightPadding: 20
+    topPadding: 0
+
     // "example.com" for subscriptions, the file name for local imports
     function sourceLabel(source)
     {
@@ -40,16 +44,29 @@ Pane
 
         Label
         {
-            x: 16
-            topPadding: 12
+            visible: Klash.Profiles.profiles.length > 0
+            topPadding: 8
             opacity: 0.6
-            text: qsTr("%1 profiles").arg(Klash.Profiles.profiles.length)
+            text: qsTr("%n profile(s)", "", Klash.Profiles.profiles.length)
+        }
+
+        // No profile: the core runs the built-in config, which sends
+        // everything direct - say so instead of a bare "0 profiles"
+        EmptyState
+        {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.topMargin: 32
+            visible: Klash.Profiles.profiles.length === 0
+            title: qsTr("No profiles yet")
+            description: qsTr("Paste a subscription URL below to import one. Until then all traffic goes direct.")
         }
 
         ListView
         {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            visible: Klash.Profiles.profiles.length > 0
             // Active profile first: it is the one people look for
             model: Klash.Profiles.profiles.slice().sort(
                        (a, b) => (b.id === Klash.Profiles.activeProfile) - (a.id === Klash.Profiles.activeProfile))
@@ -63,6 +80,10 @@ Pane
                 required property int index
 
                 width: ListView.view ? ListView.view.width : 0
+
+                leftPadding: 0
+
+                rightPadding: 0
                 height: 72
 
                 readonly property bool active: modelData.id === Klash.Profiles.activeProfile
@@ -171,31 +192,47 @@ Pane
         RowLayout
         {
             Layout.fillWidth: true
+            Layout.topMargin: 8
+            Layout.bottomMargin: 8
+            spacing: 8
 
             TextField
             {
                 id: _urlField
                 Layout.fillWidth: true
-                Layout.margins: 8
+                Layout.preferredHeight: 44
                 placeholderText: qsTr("Subscription URL")
+                // URL keyboard: no capitalised "Https", no autocorrect
+                inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase
+                                  | Qt.ImhNoPredictiveText
+                onAccepted: _importButton.importUrl()
             }
 
             Button
             {
-                Layout.margins: 8
-                enabled: _urlField.text.length > 0
-                text: qsTr("Import")
-                onClicked:
+                id: _importButton
+
+                function importUrl()
                 {
-                    Klash.Profiles.importFromUrl(_urlField.text.trim(), "")
+                    const url = _urlField.text.trim()
+                    if (url.length === 0)
+                        return
+                    Qt.inputMethod.hide()
+                    Klash.Profiles.importFromUrl(url, "")
                     _urlField.clear()
                 }
+
+                // Same height as the field so the row reads as one control
+                Layout.preferredHeight: 44
+                highlighted: true
+                enabled: _urlField.text.trim().length > 0
+                text: qsTr("Import")
+                onClicked: importUrl()
             }
         }
 
         Label
         {
-            x: 16
             visible: Klash.KlashCore.lastError.length > 0
             color: Klash.KlashTheme.errorColor
             Layout.fillWidth: true
