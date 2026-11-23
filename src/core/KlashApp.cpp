@@ -26,6 +26,10 @@
 void KlashApp::initializeCore()
 {
     KlashCore::instance()->initialize(KlashPaths::coreHome());
+    // Every start must load the active profile, on every platform (the
+    // mobile entry point used to skip this and always ran the default
+    // config after a restart)
+    KlashCore::instance()->setConfigOverride(ProfileController::instance()->activeProfilePath());
 }
 
 void KlashApp::registerQmlTypes()

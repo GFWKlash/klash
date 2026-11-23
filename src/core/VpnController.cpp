@@ -21,7 +21,10 @@
 
 VpnController::VpnController(QObject *parent)
     : QObject(parent)
-    , m_backend(createVpnBackend(this))
+    // KLASH_NO_VPN=1 runs as a local proxy even where a VPN exists: the
+    // iOS Simulator cannot run Network Extensions, and this is the only
+    // way to see the connected screens there
+    , m_backend(qEnvironmentVariableIsSet("KLASH_NO_VPN") ? nullptr : createVpnBackend(this))
 {
     auto *core = KlashCore::instance();
 

@@ -249,9 +249,8 @@ int main(int argc, char *argv[])
         }
     });
 
-    // Bring up the embedded core right away (unless disabled in settings),
-    // loading the active profile when one exists
-    KlashCore::instance()->setConfigOverride(ProfileController::instance()->activeProfilePath());
+    // Bring up the embedded core right away (unless disabled in settings);
+    // KlashApp::initializeCore already pointed it at the active profile
     if (KlashCore::instance()->startCoreAtLaunch()) {
         KlashCore::instance()->startCore();
     }
