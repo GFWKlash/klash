@@ -105,10 +105,9 @@ Pane
                                          : qsTr("Starts a local proxy other apps can use."))
                       : !control.hasProfile
                         ? qsTr("No profile: all traffic goes direct.")
-                      : Klash.KlashCore.tunActive
-                        ? qsTr("All traffic goes through %1").arg(control.activeProfileName)
-                        : qsTr("Local proxy at 127.0.0.1:%1 · %2").arg(Klash.KlashCore.mixedPort)
-                                                                  .arg(control.activeProfileName)
+                      // Which profile is in use is what matters here; the
+                      // proxy port is plumbing, shown in Settings
+                      : qsTr("Using %1").arg(control.activeProfileName)
             }
 
             // Filled to connect; tinted once connected, so the two states
@@ -142,7 +141,11 @@ Pane
             visible: control.running
             implicitHeight: _traffic.implicitHeight + 24
             radius: 10
-            color: palette.base
+            // Same fill as the ListRow cards (see ListRow.cardColor)
+            color: Math.abs(palette.base.hslLightness - palette.window.hslLightness) > 0.04
+                   ? palette.base
+                   : palette.window.hslLightness < 0.5 ? Qt.lighter(palette.window, 1.5)
+                                                       : Qt.darker(palette.window, 1.05)
 
             RowLayout
             {
@@ -264,18 +267,54 @@ Pane
             open()
         }
 
-        anchors.centerIn: Overlay.overlay
-        width: Math.min(control.width, 440)
+        // A bottom sheet, the phone convention on both platforms: a
+        // centered dialog ran edge to edge and floated mid-screen
+        parent: Overlay.overlay
+        readonly property real _bottomInset: control.Window.window ? control.Window.window.SafeArea.margins.bottom : 0
+        x: (parent.width - width) / 2
+        y: parent.height - height
+        width: Math.min(parent.width, 600)
         height: Math.min(_sheetColumn.implicitHeight + topPadding + bottomPadding,
-                         control.height - 48)
+                         parent.height * 0.85)
         modal: true
         padding: 16
+        topPadding: 20
+        bottomPadding: 16 + _bottomInset
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
+        enter: Transition
+        {
+            NumberAnimation { property: "y"; from: control.Window.height; duration: 220; easing.type: Easing.OutCubic }
+        }
+        exit: Transition
+        {
+            NumberAnimation { property: "y"; to: control.Window.height; duration: 180; easing.type: Easing.InCubic }
+        }
+
+        // Rounded on top only: the bottom runs off the screen edge
         background: Rectangle
         {
-            radius: 14
             color: palette.window
+            radius: 14
+
+            Rectangle
+            {
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                height: parent.radius
+                color: parent.color
+            }
+
+            // Grabber: says the sheet can be dismissed
+            Rectangle
+            {
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: 6
+                width: 36
+                height: 5
+                radius: 2.5
+                color: palette.windowText
+                opacity: 0.2
+            }
         }
 
         ColumnLayout

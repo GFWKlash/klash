@@ -17,6 +17,8 @@
 #include <QQmlContext>
 #include <QtQml/QQmlEngine>
 #include <QQuickStyle>
+#include <QPalette>
+#include <QColor>
 #include <QDebug>
 
 #include <QtPlugin>
@@ -57,6 +59,20 @@ int main(int argc, char *argv[])
     // with KlashTheme.interactiveColor used by the custom controls
     qputenv("QT_QUICK_CONTROLS_MATERIAL_ACCENT", "#1d99f3");
     qputenv("QT_QUICK_CONTROLS_MATERIAL_PRIMARY", "#1d99f3");
+
+#ifndef Q_OS_IOS
+    // Follow the system's light/dark setting like the iOS style does
+    qputenv("QT_QUICK_CONTROLS_MATERIAL_THEME", "System");
+    // The shared mobile controls draw with palette.accent, which Material
+    // leaves at its default (black) instead of Material.accent. Give it
+    // the same blue so buttons, checks and the tab bar agree. iOS keeps
+    // the system tint.
+    {
+        QPalette palette = QGuiApplication::palette();
+        palette.setColor(QPalette::Accent, QColor(0x1d, 0x99, 0xf3));
+        QGuiApplication::setPalette(palette);
+    }
+#endif
 
     // Native look: Material on Android, iOS style elsewhere (iOS)
 #if defined(Q_OS_ANDROID)

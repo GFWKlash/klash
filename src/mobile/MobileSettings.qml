@@ -42,22 +42,50 @@ Pane
             first: true
             last: !Klash.Vpn.supported ? false : true
             title: qsTr("Log level")
-            onClicked: _logLevel.popup.open()
+            showChevron: true
+            onClicked: _logLevelMenu.popup(_logLevelValue,
+                                           _logLevelValue.width - _logLevelMenu.width,
+                                           _logLevelValue.height)
 
-            ComboBox
+            // The value plus a menu instead of a ComboBox: Material draws
+            // ComboBox as a tall outlined box that filled the whole row
+            Label
             {
-                id: _logLevel
-                implicitWidth: 140
-                flat: true
-                model: [qsTr("Debug"), qsTr("Info"), qsTr("Warning"), qsTr("Error"), qsTr("Silent")]
+                id: _logLevelValue
+                readonly property var names: [qsTr("Debug"), qsTr("Info"), qsTr("Warning"),
+                                              qsTr("Error"), qsTr("Silent")]
+                anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+                opacity: 0.6
                 // logLevel is never -1: while stopped it reports the level
                 // the next start uses
-                currentIndex: Klash.KlashCore.logLevel
-                onActivated:
+                text: names[Klash.KlashCore.logLevel] ?? ""
+
+                Menu
                 {
-                    Klash.KlashCore.logLevel = currentIndex
-                    root.notify(Klash.KlashCore.coreRunning ? qsTr("Applied")
-                                                            : qsTr("Applies when you connect"))
+                    id: _logLevelMenu
+                    // Keep it on screen: right-aligned to the value
+                    margins: 8
+
+                    Repeater
+                    {
+                        model: _logLevelValue.names
+                        MenuItem
+                        {
+                            text: modelData
+                            // A check on the current one, not checkboxes:
+                            // this is a pick-one list
+                            // Every item keeps the icon slot so the labels line up
+                            icon.source: "qrc:/org/maui/klash/mobile/icons/check.svg"
+                            icon.color: index === Klash.KlashCore.logLevel ? palette.accent
+                                                                           : "transparent"
+                            onTriggered:
+                            {
+                                Klash.KlashCore.logLevel = index
+                                root.notify(Klash.KlashCore.coreRunning ? qsTr("Applied")
+                                                                        : qsTr("Applies when you connect"))
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -109,8 +137,9 @@ Pane
             first: false
             last: true
             title: qsTr("Connection")
-            subtitle: Klash.Vpn.supported ? qsTr("Through the system VPN")
-                                          : qsTr("Local proxy (no VPN on this platform)")
+            subtitle: Klash.KlashCore.tunActive || (Klash.Vpn.supported && !Klash.KlashCore.coreRunning)
+                      ? qsTr("Through the system VPN")
+                      : qsTr("Local proxy on 127.0.0.1:%1").arg(Klash.KlashCore.mixedPort)
         }
     }
 }

@@ -39,6 +39,15 @@ ItemDelegate
 
     readonly property real _radius: 10
 
+    // Card fill. iOS gives a white base on a gray page; Material's page
+    // is almost white too, so there derive a fill a step off the page
+    // (darker in light mode, lighter in dark) or the cards disappear
+    readonly property color cardColor:
+        Math.abs(palette.base.hslLightness - palette.window.hslLightness) > 0.04
+            ? palette.base
+            : palette.window.hslLightness < 0.5 ? Qt.lighter(palette.window, 1.5)
+                                                : Qt.darker(palette.window, 1.05)
+
     implicitHeight: Math.max(56, _text.implicitHeight + 20)
     leftPadding: 16
     rightPadding: 14
@@ -49,8 +58,8 @@ ItemDelegate
 
     background: Item
     {
-        readonly property color fill: control.down ? Qt.darker(control.palette.base, 1.08)
-                                                   : control.palette.base
+        readonly property color fill: control.down ? Qt.darker(control.cardColor, 1.08)
+                                                   : control.cardColor
 
         Rectangle
         {

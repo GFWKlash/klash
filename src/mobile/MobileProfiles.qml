@@ -190,8 +190,10 @@ Pane
                     _urlField.clear()
                 }
 
-                // Same height as the field so the row reads as one control
-                Layout.preferredHeight: 44
+                // Same height as the field so the row reads as one control.
+                // Follows the field: Material's outlined field won't shrink
+                // to 44
+                Layout.preferredHeight: _urlField.height
                 enabled: _urlField.text.trim().length > 0
                 text: qsTr("Import")
                 onClicked: importUrl()
