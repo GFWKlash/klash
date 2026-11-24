@@ -91,6 +91,7 @@ qt_add_qml_module(klash_mobile
         icons/chevron.svg
         icons/back.svg
         icons/check.svg
+        icons/blank.svg
     RESOURCE_PREFIX "/"
     OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/klash_mobile_qml")
 

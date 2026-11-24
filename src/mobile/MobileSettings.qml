@@ -74,10 +74,13 @@ Pane
                             text: modelData
                             // A check on the current one, not checkboxes:
                             // this is a pick-one list
-                            // Every item keeps the icon slot so the labels line up
-                            icon.source: "qrc:/org/maui/klash/mobile/icons/check.svg"
-                            icon.color: index === Klash.KlashCore.logLevel ? palette.accent
-                                                                           : "transparent"
+                            // Every item keeps the icon slot so the labels line up;
+                            // the others get a blank icon, since a transparent
+                            // icon.color means "don't recolor" to the iOS style
+                            icon.source: index === Klash.KlashCore.logLevel
+                                         ? "qrc:/org/maui/klash/mobile/icons/check.svg"
+                                         : "qrc:/org/maui/klash/mobile/icons/blank.svg"
+                            icon.color: palette.accent
                             onTriggered:
                             {
                                 Klash.KlashCore.logLevel = index

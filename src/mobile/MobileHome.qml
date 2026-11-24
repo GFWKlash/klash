@@ -88,10 +88,15 @@ Pane
                 {
                     font.weight: Font.Bold
                     font.pointSize: 15
-                    text: control.busy ? (Klash.Vpn.state === Klash.Vpn.Disconnecting
-                                          || (Klash.KlashCore.coreStarting && control.running)
-                                          ? qsTr("Disconnecting…") : qsTr("Connecting…"))
-                        : control.running ? qsTr("Connected") : qsTr("Not connected")
+                    readonly property bool stopping: Klash.Vpn.state === Klash.Vpn.Disconnecting
+                                                     || (Klash.KlashCore.coreStarting && control.running)
+                    // Without the system VPN only apps set to use the local
+                    // proxy go through it: "Connected" would promise more
+                    text: control.vpnMode
+                          ? (control.busy ? (stopping ? qsTr("Disconnecting…") : qsTr("Connecting…"))
+                             : control.running ? qsTr("Connected") : qsTr("Not connected"))
+                          : (control.busy ? (stopping ? qsTr("Stopping…") : qsTr("Starting…"))
+                             : control.running ? qsTr("Proxy running") : qsTr("Proxy off"))
                 }
             }
 
@@ -104,10 +109,15 @@ Pane
                       ? (control.vpnMode ? qsTr("Routes the traffic of every app through the proxy.")
                                          : qsTr("Starts a local proxy other apps can use."))
                       : !control.hasProfile
-                        ? qsTr("No profile: all traffic goes direct.")
-                      // Which profile is in use is what matters here; the
-                      // proxy port is plumbing, shown in Settings
-                      : qsTr("Using %1").arg(control.activeProfileName)
+                        ? (control.vpnMode ? qsTr("No profile: all traffic goes direct.")
+                                           : qsTr("No profile: traffic goes direct. Proxy on 127.0.0.1:%1")
+                                                 .arg(Klash.KlashCore.mixedPort))
+                      // With the VPN the port is plumbing (it lives in
+                      // Settings); as a plain proxy, apps must be pointed at it
+                      : control.vpnMode
+                        ? qsTr("Using %1").arg(control.activeProfileName)
+                        : qsTr("Using %1 on 127.0.0.1:%2").arg(control.activeProfileName)
+                                                          .arg(Klash.KlashCore.mixedPort)
             }
 
             // Filled to connect; tinted once connected, so the two states
@@ -119,7 +129,8 @@ Pane
                 Layout.preferredHeight: 52
                 tinted: control.running
                 enabled: !control.busy
-                text: control.running ? qsTr("Disconnect") : qsTr("Connect")
+                text: control.vpnMode ? (control.running ? qsTr("Disconnect") : qsTr("Connect"))
+                                      : (control.running ? qsTr("Stop proxy") : qsTr("Start proxy"))
                 onClicked: control.toggleConnection()
             }
         }
@@ -229,7 +240,9 @@ Pane
             Layout.fillWidth: true
             opacity: 0.6
             wrapMode: Text.Wrap
-            text: qsTr("Connect to pick nodes for the groups of %1.").arg(control.activeProfileName)
+            text: (control.vpnMode ? qsTr("Connect to pick nodes for the groups of %1.")
+                                   : qsTr("Start the proxy to pick nodes for the groups of %1."))
+                  .arg(control.activeProfileName)
         }
 
         // First run: nothing to route through yet

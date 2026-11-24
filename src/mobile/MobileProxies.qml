@@ -111,10 +111,12 @@ Pane
             Layout.topMargin: 32
             visible: control.currentGroup.length === 0 && _groupsModel.count === 0
             title: Klash.KlashCore.coreRunning ? qsTr("No proxy groups")
-                                               : qsTr("Not connected")
+                                               : Klash.Vpn.supported ? qsTr("Not connected")
+                                                                     : qsTr("Proxy off")
             description: Klash.KlashCore.coreRunning
                          ? qsTr("The active profile defines no proxy groups.")
-                         : qsTr("Connect to pick the nodes of each proxy group.")
+                         : Klash.Vpn.supported ? qsTr("Connect to pick the nodes of each proxy group.")
+                                               : qsTr("Start the proxy to pick the nodes of each proxy group.")
 
             ActionButton
             {
