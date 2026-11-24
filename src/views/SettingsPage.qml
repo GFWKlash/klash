@@ -298,6 +298,9 @@ Maui.Page
         property string label: ""
         property string hint: ""
 
+        // Span the card so every control lines up on the right edge;
+        // without it each row hugged its own content
+        Layout.fillWidth: true
         spacing: Maui.Style.space.medium
 
         ColumnLayout
@@ -305,9 +308,13 @@ Maui.Page
             Layout.fillWidth: true
             spacing: 2
 
-            Label { text: _settingRow.label }
+            // fillWidth on the labels too: a layout child without it caps
+            // the column at its own width, which kept the control hugging
+            // the label instead of lining up on the right
+            Label { Layout.fillWidth: true; text: _settingRow.label }
             Label
             {
+                Layout.fillWidth: true
                 visible: _settingRow.hint.length > 0
                 opacity: 0.6
                 font.pointSize: Maui.Style.defaultFontSize * 0.85

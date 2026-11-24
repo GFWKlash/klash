@@ -211,44 +211,21 @@ Maui.Page
                 if (!Klash.Profiles.activate(modelData.id))
                     root.notifyError(i18n("Failed to activate %1").arg(modelData.name))
             }
-        }
-    }
 
-    // Per-profile trailing actions are exposed through the context menu area
-    // below the list to keep delegates simple
-    footer: Column
-    {
-        visible: Klash.Profiles.profiles.length > 0
-        width: parent ? parent.width : 0
-        topPadding: Maui.Style.space.medium
-        bottomPadding: Maui.Style.space.big
-        spacing: Maui.Style.space.small
-
-        Repeater
-        {
-            model: Klash.Profiles.profiles
-
-            RowLayout
+            // Actions sit on their own row so it's clear which profile
+            // they act on
+            ToolButton
             {
-                required property var modelData
+                visible: _profileDelegate.modelData.source.startsWith("http")
+                text: i18n("Update")
+                onClicked: Klash.Profiles.updateProfile(_profileDelegate.modelData.id)
+            }
 
-                x: Maui.Style.space.big
-                width: parent.width - Maui.Style.space.big * 2
-
-                Item { Layout.fillWidth: true }
-
-                ToolButton
-                {
-                    visible: modelData.source.startsWith("http")
-                    text: i18n("Update")
-                    onClicked: Klash.Profiles.updateProfile(modelData.id)
-                }
-
-                ToolButton
-                {
-                    text: i18n("Remove")
-                    onClicked: _removeDialog.openFor(modelData.id, modelData.name)
-                }
+            ToolButton
+            {
+                text: i18n("Remove")
+                onClicked: _removeDialog.openFor(_profileDelegate.modelData.id,
+                                                 _profileDelegate.modelData.name)
             }
         }
     }
