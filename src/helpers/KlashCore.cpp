@@ -15,7 +15,7 @@
 #include <QtConcurrent/QtConcurrentRun>
 
 #include "SystemProxyHelper.h"
-#if defined(Q_OS_MAC) && !defined(Q_OS_IOS)
+#if defined(Q_OS_MACOS)
 #include "MacOSDesktopProxyHelper.h"
 #elif defined(Q_OS_UNIX) && !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
 #include "UnixDesktopProxyHelper.h"
@@ -64,7 +64,7 @@ KlashCore::KlashCore(QObject *parent)
     m_preferredMode = settings.value(QStringLiteral("core/mode"), -1).toInt();
     m_preferredLogLevel = settings.value(QStringLiteral("core/logLevel"), -1).toInt();
 
-#if defined(Q_OS_MAC) && !defined(Q_OS_IOS)
+#if defined(Q_OS_MACOS)
     m_systemProxyHelper = new MacOSDesktopProxyHelper();
 #elif defined(Q_OS_UNIX) && !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
     m_systemProxyHelper = new UnixDesktopProxyHelper();

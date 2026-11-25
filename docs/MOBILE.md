@@ -65,17 +65,32 @@ App 会结束进程、断开 VPN（拆成独立 `:core` 进程是后续工作）
 - CMake 生成 `KlashTunnel.appex` 并嵌入 `klash_mobile.app/PlugIns/`
   （Xcode 生成器走 `XCODE_EMBED_APP_EXTENSIONS`）
 
-构建（模拟器）：
+构建（模拟器，Apple Silicon 原生 arm64）：
+
+Qt 6.12 起官方仓库才有 arm64 模拟器包（`qt6_6121_simulator_arm64`）；6.10/6.11
+的 iOS 包里 arm64 是真机，模拟器只有 x86_64，只能在 Rosetta 下跑，启动和触摸
+都明显变慢。所以模拟器用 Qt 6.12.1：
+
+- `~/Qt-mobile/6.12.1/ios_simulator_arm64`：download.qt.io 上
+  `mac_x64/ios/qt6_6121/qt6_6121_simulator_arm64/qt.qt6.6121.qtforios.simulator_arm64`
+  的 qtbase、qtdeclarative、qtsvg（`*-ARM64-Simulator.7z`），`bsdtar -xf` 解压
+- `~/Qt-mobile/6.12.1/macos`：同版本的 macOS 宿主 Qt
+  （`mac_x64/desktop/qt6_6121/qt6_6121/qt.qt6.6121.clang_64` 的 qtbase、
+  qtdeclarative、qtsvg、qttools）。宿主 Qt 必须和目标 Qt 同版本，所以不用
+  Homebrew 的 Qt
 
 ```bash
-cd clash && python3 build_clash.py --ios-sim x86_64 && cd ..
-cmake -S src/mobile -B build-ios-ne -G Ninja \
-  -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphonesimulator -DCMAKE_OSX_ARCHITECTURES=x86_64 \
-  -DCMAKE_PREFIX_PATH=$HOME/Qt-mobile/6.10.2/ios -DCMAKE_FIND_ROOT_PATH=$HOME/Qt-mobile/6.10.2/ios \
-  -DQT_HOST_PATH=/opt/homebrew -DQT_HOST_PATH_CMAKE_DIR=/opt/homebrew/lib/cmake \
-  -DCMAKE_BUILD_TYPE=Release -DKLASH_CORE_LIB=$PWD/clash/clash-ios-sim-x86_64.a
-cmake --build build-ios-ne
+cd clash && python3 build_clash.py --ios-sim arm64 && cd ..
+cmake -S src/mobile -B build-ios-sim -G Ninja \
+  -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphonesimulator -DCMAKE_OSX_ARCHITECTURES=arm64 \
+  -DCMAKE_PREFIX_PATH=$HOME/Qt-mobile/6.12.1/ios_simulator_arm64 \
+  -DCMAKE_FIND_ROOT_PATH=$HOME/Qt-mobile/6.12.1/ios_simulator_arm64 \
+  -DQT_HOST_PATH=$HOME/Qt-mobile/6.12.1/macos \
+  -DCMAKE_BUILD_TYPE=Release -DKLASH_CORE_LIB=$PWD/clash/clash-ios-sim-arm64.a
+cmake --build build-ios-sim
 ```
+
+Qt 6.12 的 iOS 库最低系统是 iOS 18.0，模拟器要选 iOS 18 及以上的设备。
 
 真机上线前还需要：
 

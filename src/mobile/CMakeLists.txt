@@ -10,14 +10,15 @@
 #     -DCMAKE_PREFIX_PATH=$HOME/Qt-mobile/6.10.2/android_arm64_v8a \
 #     -DKLASH_CORE_LIB=$PWD/clash/libclash-android-arm64.so
 #
-# Standalone usage (iOS simulator):
-#   cmake -S src/mobile -B build-ios \
+# Standalone usage (iOS simulator, native arm64: needs Qt 6.12+, the first
+# release with an arm64 simulator kit; see docs/MOBILE.md):
+#   cmake -S src/mobile -B build-ios-sim \
 #     -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphonesimulator \
-#     -DCMAKE_OSX_ARCHITECTURES=x86_64 \
-#     -DCMAKE_PREFIX_PATH=$HOME/Qt-mobile/6.10.2/ios \
-#     -DCMAKE_FIND_ROOT_PATH=$HOME/Qt-mobile/6.10.2/ios \
-#     -DQT_HOST_PATH=/opt/homebrew \
-#     -DKLASH_CORE_LIB=$PWD/clash/libclash-ios-sim-x86_64.a
+#     -DCMAKE_OSX_ARCHITECTURES=arm64 \
+#     -DCMAKE_PREFIX_PATH=$HOME/Qt-mobile/6.12.1/ios_simulator_arm64 \
+#     -DCMAKE_FIND_ROOT_PATH=$HOME/Qt-mobile/6.12.1/ios_simulator_arm64 \
+#     -DQT_HOST_PATH=$HOME/Qt-mobile/6.12.1/macos \
+#     -DKLASH_CORE_LIB=$PWD/clash/clash-ios-sim-arm64.a
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     cmake_minimum_required(VERSION 3.20)
     project(klash_mobile LANGUAGES CXX)
