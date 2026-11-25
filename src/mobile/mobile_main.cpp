@@ -47,9 +47,7 @@ Q_IMPORT_PLUGIN(QtQuickEffectsPlugin)
 
 int main(int argc, char *argv[])
 {
-#ifdef Q_OS_ANDROID
-    QGuiApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
-#endif
+    // High-DPI scaling is always on in Qt 6: no attribute needed
     QGuiApplication app(argc, argv);
 
     QGuiApplication::setOrganizationName(QStringLiteral("Maui"));

@@ -5,9 +5,9 @@
 # Standalone usage (Android):
 #   cmake -S src/mobile -B build-android \
 #     -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake \
-#     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 \
-#     -DQT_HOST_PATH=/path/to/desktop-qt \
-#     -DCMAKE_PREFIX_PATH=$HOME/Qt-mobile/6.10.2/android_arm64_v8a \
+#     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 \
+#     -DQT_HOST_PATH=$HOME/Qt-mobile/6.12.1/macos \
+#     -DCMAKE_PREFIX_PATH=$HOME/Qt-mobile/6.12.1/android_arm64_v8a \
 #     -DKLASH_CORE_LIB=$PWD/clash/libclash-android-arm64.so
 #
 # Standalone usage (iOS simulator, native arm64: needs Qt 6.12+, the first
@@ -21,6 +21,12 @@
 #     -DKLASH_CORE_LIB=$PWD/clash/clash-ios-sim-arm64.a
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     cmake_minimum_required(VERSION 3.20)
+    # Without it CMake targets the SDK's own version (iOS 27.x), which no
+    # older iPhone can install. 18.0 is the oldest iOS Qt 6.12 supports.
+    # Must be set before project()
+    if(CMAKE_SYSTEM_NAME STREQUAL "iOS" AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+        set(CMAKE_OSX_DEPLOYMENT_TARGET "18.0" CACHE STRING "Oldest iOS version the app runs on")
+    endif()
     project(klash_mobile LANGUAGES CXX)
     set(KLASH_SRC "${CMAKE_CURRENT_LIST_DIR}/..")
     set(KLASH_CLASH "${KLASH_SRC}/../clash")
@@ -56,6 +62,10 @@ endif()
 # QML plugins with their init objects BEFORE our own links, avoiding the
 # keyword/plain signature mix that broke earlier attempts
 find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2 Network)
+# Android path properties hold plain paths, never generator expressions
+if(QT_KNOWN_POLICY_QTP0002)
+    qt_policy(SET QTP0002 NEW)
+endif()
 qt_add_executable(klash_mobile ${mobile_SRCS} MANUAL_FINALIZATION)
 
 # Shared UI components live in the desktop source tree; both builds compile

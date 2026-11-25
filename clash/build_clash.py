@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 MIN_IOS_VERSION = "14.0"
-MIN_ANDROID_API = 24
+MIN_ANDROID_API = 28
 # gVisor is the TUN stack used with a platform-provided descriptor (mobile
 # VPN); mihomo leaves it out unless asked
 TAGS = "with_gvisor"
