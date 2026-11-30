@@ -51,7 +51,12 @@ int main(int argc, char *argv[])
 #endif
 
     app.setOrganizationName("Maui");
-    app.setWindowIcon(QIcon(":/assets/logo.png"));
+    const QIcon logo(":/assets/logo.png");
+#ifndef Q_OS_MACOS
+    // On macOS the app bundle's icon is the app's (docs/UX.md §2.6): set,
+    // this one would take its place in the Dock
+    app.setWindowIcon(logo);
+#endif
 
     // Creates MauiKit's app object. Among other things that selects
     // MauiKit's controls style, which Qt only accepts before any QML has
@@ -85,7 +90,7 @@ int main(int argc, char *argv[])
     about.setProductName("maui/klash");
     about.setBugAddress("https://github.com/GFWKlash/klash/issues");
     about.setOrganizationDomain(KLASH_URI);
-    about.setProgramLogo(app.windowIcon());
+    about.setProgramLogo(logo);
     about.setOtherText(qClashVersionString);
 
     KAboutData::setApplicationData(about);
