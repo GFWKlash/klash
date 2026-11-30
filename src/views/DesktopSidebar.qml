@@ -13,7 +13,7 @@ import org.maui.klash 1.0 as Klash
 
 // Desktop navigation sidebar (docs/UX.md §2.3): compact icon+label rows
 // driven by the Nav page registry. The current page is marked by highlight
-// background, bold label and an emblem - not by color alone.
+// background and a bold label - not by color alone.
 Item
 {
     id: control
@@ -78,22 +78,12 @@ Item
                 Label
                 {
                     Layout.fillWidth: true
+                    Layout.rightMargin: Maui.Style.space.small
                     text: i18n(_pageRow.model.name)
                     font.bold: _pageRow.isCurrent
                     color: _pageRow.isCurrent ? control.Maui.Theme.highlightedTextColor
                                              : control.Maui.Theme.textColor
                     elide: Text.ElideRight
-                }
-
-                Kirigami.Icon
-                {
-                    Layout.rightMargin: Maui.Style.space.small
-                    visible: _pageRow.isCurrent
-                    Layout.preferredWidth: Maui.Style.iconSizes.small
-                    Layout.preferredHeight: Maui.Style.iconSizes.small
-                    isMask: true
-                    source: "emblem-default"
-                    color: control.Maui.Theme.highlightedTextColor
                 }
             }
 
