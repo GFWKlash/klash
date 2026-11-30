@@ -105,3 +105,34 @@ if(UNIX AND NOT APPLE AND NOT ANDROID)
         install(FILES assets/klash.svg DESTINATION ${KDE_INSTALL_ICONDIR}/hicolor/scalable/apps)
     endif()
 endif()
+
+if(APPLE AND NOT ANDROID AND KLASH_QML_IMPORT_DIR)
+    # ninja klash_deploy: a copy of the bundle that runs on other Macs, with
+    # everything it needs inside, signed and zipped, in <build>/deploy
+    # (tools/macos_deploy.cmake.in). It takes a while, so it is not part of
+    # the ordinary build. The KDE frameworks and MauiKit are deployed from
+    # wherever they were installed, which is what KLASH_QML_IMPORT_DIR is
+    # under.
+    get_filename_component(KLASH_DEPLOY_KDE_DIR "${KLASH_QML_IMPORT_DIR}/../.." ABSOLUTE)
+    get_filename_component(KLASH_DEPLOY_QT_LIB_DIR "${Qt6_DIR}/../../lib" ABSOLUTE)
+    set(KLASH_MACOS_SIGNING_IDENTITY "-" CACHE STRING
+        "What klash_deploy signs with: \"-\" for ad hoc, or a name listed by: security find-identity -v -p codesigning")
+    configure_file(${CMAKE_SOURCE_DIR}/tools/macos_deploy.cmake.in "${CMAKE_BINARY_DIR}/klash_deploy.cmake" @ONLY)
+    add_custom_target(klash_deploy
+        COMMAND ${CMAKE_COMMAND}
+            "-DAPP=$<TARGET_BUNDLE_DIR:${PROJECT_NAME}>"
+            "-DOUTPUT_DIR=${CMAKE_BINARY_DIR}/deploy"
+            "-DSOURCE_QML=${KLASH_SRC}/main.qml;${KLASH_SRC}/views;${KLASH_SRC}/components"
+            "-DMACDEPLOYQT=$<TARGET_FILE:Qt6::macdeployqt>"
+            "-DKDE_DIR=${KLASH_DEPLOY_KDE_DIR}"
+            "-DSEARCH_DIRS=${KLASH_DEPLOY_KDE_DIR}/lib;${KLASH_DEPLOY_QT_LIB_DIR}"
+            -DOTOOL=/usr/bin/otool -DINSTALL_NAME_TOOL=/usr/bin/install_name_tool
+            -DVTOOL=/usr/bin/vtool -DPLUTIL=/usr/bin/plutil
+            -DCODESIGN=/usr/bin/codesign -DDITTO=/usr/bin/ditto
+            "-DVERSION=${PROJECT_VERSION}" "-DARCH=${CMAKE_SYSTEM_PROCESSOR}"
+            "-DSIGNING_IDENTITY=${KLASH_MACOS_SIGNING_IDENTITY}"
+            -P "${CMAKE_BINARY_DIR}/klash_deploy.cmake"
+        DEPENDS ${PROJECT_NAME}
+        COMMENT "Deploying ${PROJECT_NAME} for other Macs, into ${CMAKE_BINARY_DIR}/deploy"
+        VERBATIM)
+endif()

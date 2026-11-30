@@ -1,0 +1,699 @@
+# Makes a copy of Klash.app that runs on other Macs: with everything it
+# needs inside, signed, and zipped next to it. The klash_deploy target runs
+# this (src/CMakeLists.txt) and gives it:
+#
+#   APP              the bundle as built, left as it is
+#   OUTPUT_DIR       where the copy and the zip go
+#   SOURCE_QML       the app's QML files and directories: what it imports
+#   MACDEPLOYQT      Qt's deployer, for the Qt parts
+#   KDE_DIR          where the KDE frameworks and MauiKit were installed
+#   SEARCH_DIRS      where to look for libraries referred to by name only
+#   OTOOL  INSTALL_NAME_TOOL  VTOOL  PLUTIL  CODESIGN  DITTO   the tools it calls
+#   VERSION  ARCH    for the zip's name
+#   SIGNING_IDENTITY what to sign with: "-" signs ad hoc, which any Mac
+#                    takes as long as the app is not downloaded; a name
+#                    from `security find-identity -v -p codesigning` gives
+#                    a signature to notarize.
+#
+# macdeployqt brings the Qt frameworks, plugins and QML modules. The KDE
+# and MauiKit libraries, QML modules and data are not its to know about:
+# those are copied here. Then every binary in the bundle has its load
+# commands read, and whatever it still needs from outside is brought in
+# and referred to inside the bundle only.
+
+set(app "${OUTPUT_DIR}/Klash.app")
+set(contents "${app}/Contents")
+set(macos "${contents}/MacOS")
+set(frameworks "${contents}/Frameworks")
+
+# The first four bytes tell a Mach-O file, the thin and the fat ones, as
+# opposed to the QML, images and such that lie among them
+function(is_macho file out)
+    set(${out} FALSE PARENT_SCOPE)
+    if(IS_SYMLINK "${file}")
+        return()
+    endif()
+    file(READ "${file}" magic HEX LIMIT 4)
+    if(magic MATCHES "^(cffaedfe|feedfacf|cafebabe|bebafeca)")
+        set(${out} TRUE PARENT_SCOPE)
+    endif()
+endfunction()
+
+# 1. A copy, so that the bundle in the build tree stays as quick to build
+file(REMOVE_RECURSE "${app}")
+file(COPY "${APP}" DESTINATION "${OUTPUT_DIR}")
+
+# 2. The Qt parts. macdeployqt finds the QML imports from source files, so
+#    it gets the app's QML on its own: with the rest of the tree it would
+#    bring the mobile UI's modules along
+set(scan "${OUTPUT_DIR}/qml-scan")
+file(REMOVE_RECURSE "${scan}")
+file(MAKE_DIRECTORY "${scan}")
+foreach(entry IN LISTS SOURCE_QML)
+    file(COPY "${entry}" DESTINATION "${scan}")
+endforeach()
+execute_process(COMMAND "${MACDEPLOYQT}" "${app}" "-qmldir=${scan}"
+                        "-qmlimport=${KDE_DIR}/lib/qml" "-always-overwrite"
+                RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "macdeployqt failed (${result}):\n${output}")
+endif()
+file(REMOVE_RECURSE "${scan}")
+
+# 3. What the KDE frameworks and MauiKit add, looked up by name at run time
+#    in the places Qt looks in for a bundled app: the QML modules (among
+#    them the controls style, which no file imports), KF's plugins, and the
+#    data MauiKit reads
+file(COPY "${KDE_DIR}/lib/qml/org" DESTINATION "${contents}/Resources/qml")
+if(EXISTS "${KDE_DIR}/lib/plugins/kf6")
+    file(COPY "${KDE_DIR}/lib/plugins/kf6" DESTINATION "${contents}/PlugIns")
+endif()
+if(EXISTS "${KDE_DIR}/share/org.mauikit.controls")
+    file(COPY "${KDE_DIR}/share/org.mauikit.controls" DESTINATION "${contents}/Resources")
+endif()
+
+# 4. Every library the binaries in the bundle still get from outside.
+#
+#    Each binary's load commands are read with otool. A library of the
+#    system's is left alone; any other is brought into Frameworks if it is
+#    not in the bundle yet, and referred to by where it is from the
+#    executable: @executable_path/... That works from any binary in the
+#    bundle, whatever its own search paths, which those of Homebrew's Qt
+#    point at this machine. Brought-in libraries get looked at in turn.
+
+# The name a library gives itself, which an executable has none of.
+# (CMake's regular expressions do not tell a newline inside a character
+# class, so otool's output is split on lines first rather than matched.)
+function(install_name_of file out)
+    execute_process(COMMAND "${OTOOL}" "-D" "${file}" RESULT_VARIABLE result
+                    OUTPUT_VARIABLE output ERROR_VARIABLE output)
+    if(NOT result EQUAL 0)
+        message(FATAL_ERROR "otool -D ${file} failed (${result}):\n${output}")
+    endif()
+    string(REPLACE "\n" ";" lines "${output}")
+    set(name "")
+    list(LENGTH lines count)
+    if(count GREATER 1)
+        list(GET lines 1 name)
+        string(STRIP "${name}" name)
+    endif()
+    set(${out} "${name}" PARENT_SCOPE)
+endfunction()
+
+# What a binary refers to: its load commands. otool -L lists, first, the
+# name a library gives itself, which refers nowhere: that is left out.
+function(libraries_of file out)
+    execute_process(COMMAND "${OTOOL}" "-L" "${file}" RESULT_VARIABLE result
+                    OUTPUT_VARIABLE output ERROR_VARIABLE output)
+    if(NOT result EQUAL 0)
+        message(FATAL_ERROR "otool -L ${file} failed (${result}):\n${output}")
+    endif()
+    string(REPLACE "\n" ";" lines "${output}")
+    list(LENGTH lines count)
+    if(count LESS 2)
+        message(FATAL_ERROR "otool -L lists nothing for ${file}:\n${output}")
+    endif()
+    list(REMOVE_AT lines 0)
+    install_name_of("${file}" own)
+    set(libs "")
+    foreach(line IN LISTS lines)
+        string(REGEX REPLACE "^[ \t]+([^ \t(]+).*$" "\\1" lib "${line}")
+        if(lib STREQUAL "" OR lib STREQUAL own)
+            continue()
+        endif()
+        list(APPEND libs "${lib}")
+    endforeach()
+    set(${out} "${libs}" PARENT_SCOPE)
+endfunction()
+
+# Where a binary looks for libraries referred to by @rpath, in its order.
+# Each load command is listed as a "cmd LC_RPATH" line, then "path ..."
+function(rpaths_of file out)
+    execute_process(COMMAND "${OTOOL}" "-l" "${file}" RESULT_VARIABLE result
+                    OUTPUT_VARIABLE output ERROR_VARIABLE output)
+    if(NOT result EQUAL 0)
+        message(FATAL_ERROR "otool -l ${file} failed (${result}):\n${output}")
+    endif()
+    string(REPLACE "\n" ";" lines "${output}")
+    set(rpaths "")
+    set(after_rpath FALSE)
+    foreach(line IN LISTS lines)
+        string(STRIP "${line}" line)
+        if(after_rpath AND line MATCHES "^path [^ ]+")
+            string(REGEX REPLACE "^path " "" rpath "${line}")
+            list(APPEND rpaths "${rpath}")
+            set(after_rpath FALSE)
+        elseif(line STREQUAL "cmd LC_RPATH")
+            set(after_rpath TRUE)
+        endif()
+    endforeach()
+    set(${out} "${rpaths}" PARENT_SCOPE)
+endfunction()
+
+# The file a binary refers to with a load command, wherever it leads
+function(resolve_reference file ref rpaths out)
+    set(candidates "")
+    if(ref MATCHES "^@(executable_path|loader_path|rpath)/(.*)$")
+        set(kind "${CMAKE_MATCH_1}")
+        set(rest "${CMAKE_MATCH_2}")
+        get_filename_component(directory "${file}" DIRECTORY)
+        set(bases "")
+        if(kind STREQUAL "executable_path")
+            set(bases "${macos}")
+        elseif(kind STREQUAL "loader_path")
+            set(bases "${directory}")
+        else()
+            foreach(rpath IN LISTS rpaths)
+                string(REPLACE "@loader_path" "${directory}" base "${rpath}")
+                string(REPLACE "@executable_path" "${macos}" base "${base}")
+                list(APPEND bases "${base}")
+            endforeach()
+            # Not in any of the binary's own: then where libraries are kept
+            list(APPEND bases ${SEARCH_DIRS} "${frameworks}")
+        endif()
+        foreach(base IN LISTS bases)
+            list(APPEND candidates "${base}/${rest}")
+        endforeach()
+    else()
+        set(candidates "${ref}")
+    endif()
+    foreach(candidate IN LISTS candidates)
+        get_filename_component(candidate "${candidate}" ABSOLUTE)
+        if(EXISTS "${candidate}")
+            set(${out} "${candidate}" PARENT_SCOPE)
+            return()
+        endif()
+    endforeach()
+    set(${out} "NOTFOUND" PARENT_SCOPE)
+endfunction()
+
+# How to refer to a file of the bundle from any binary in it
+function(reference_into file out)
+    file(RELATIVE_PATH relative "${macos}" "${file}")
+    set(${out} "@executable_path/${relative}" PARENT_SCOPE)
+endfunction()
+
+function(bring_libraries_in)
+    file(GLOB_RECURSE binaries LIST_DIRECTORIES false
+         "${macos}/*" "${frameworks}/*" "${contents}/PlugIns/*" "${contents}/Resources/qml/*")
+    set(to_look_at "${binaries}")
+    set(looked_at "")
+    set(examined 0)
+    set(rewritten 0)
+    set(names_left 0)
+    set(brought "")
+    # What was brought in, by the file it was brought from
+    set(copy_sources "")
+    set(copy_targets "")
+    while(NOT to_look_at STREQUAL "")
+        list(POP_BACK to_look_at binary)
+        if(binary IN_LIST looked_at)
+            continue()
+        endif()
+        list(APPEND looked_at "${binary}")
+        is_macho("${binary}" macho)
+        if(NOT macho)
+            continue()
+        endif()
+        math(EXPR examined "${examined} + 1")
+        rpaths_of("${binary}" rpaths)
+        libraries_of("${binary}" libraries)
+        set(changes "")
+        foreach(library IN LISTS libraries)
+            if(library MATCHES "^/usr/lib/" OR library MATCHES "^/System/")
+                continue()
+            endif()
+            resolve_reference("${binary}" "${library}" "${rpaths}" leads_to)
+            if(leads_to STREQUAL "NOTFOUND")
+                message(FATAL_ERROR "${binary} needs ${library}, which is nowhere to be found")
+            endif()
+            if(leads_to MATCHES "^/usr/lib/" OR leads_to MATCHES "^/System/")
+                continue()
+            endif()
+            file(RELATIVE_PATH inside "${app}" "${leads_to}")
+            if(inside MATCHES "^\\.\\.")
+                # To the file itself, be the path to it a link: most of the
+                # KDE libraries are reached through one
+                file(REAL_PATH "${leads_to}" real)
+                file(RELATIVE_PATH real_inside "${app}" "${real}")
+                if(NOT real_inside MATCHES "^\\.\\.")
+                    # A link to what the bundle has is a reference to that
+                    set(leads_to "${real}")
+                elseif(real IN_LIST copy_sources)
+                    # Already brought in under another name: that copy serves
+                    list(FIND copy_sources "${real}" at)
+                    list(GET copy_targets "${at}" target)
+                    set(leads_to "${target}")
+                elseif(real MATCHES "^(.*)/([^/]+\\.framework)/(.+)$")
+                    # A framework comes whole
+                    if(NOT EXISTS "${frameworks}/${CMAKE_MATCH_2}")
+                        file(COPY "${CMAKE_MATCH_1}/${CMAKE_MATCH_2}" DESTINATION "${frameworks}")
+                        list(APPEND brought "${CMAKE_MATCH_2}")
+                    endif()
+                    set(target "${frameworks}/${CMAKE_MATCH_2}/${CMAKE_MATCH_3}")
+                    list(APPEND copy_sources "${real}")
+                    list(APPEND copy_targets "${target}")
+                    file(GLOB_RECURSE within LIST_DIRECTORIES false "${frameworks}/${CMAKE_MATCH_2}/*")
+                    list(APPEND to_look_at ${within})
+                    set(leads_to "${target}")
+                else()
+                    # A library is the file it is, under the name it is referred to
+                    get_filename_component(name "${leads_to}" NAME)
+                    set(target "${frameworks}/${name}")
+                    if(NOT EXISTS "${target}")
+                        get_filename_component(real_name "${real}" NAME)
+                        file(COPY "${real}" DESTINATION "${frameworks}")
+                        file(RENAME "${frameworks}/${real_name}" "${target}")
+                        list(APPEND brought "${name}")
+                    endif()
+                    list(APPEND copy_sources "${real}")
+                    list(APPEND copy_targets "${target}")
+                    list(APPEND to_look_at "${target}")
+                    set(leads_to "${target}")
+                endif()
+            endif()
+            reference_into("${leads_to}" reference)
+            if(NOT library STREQUAL reference)
+                list(APPEND changes -change "${library}" "${reference}")
+            endif()
+        endforeach()
+        if(changes)
+            execute_process(COMMAND "${INSTALL_NAME_TOOL}" ${changes} "${binary}"
+                            RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+            if(NOT result EQUAL 0)
+                message(FATAL_ERROR "Could not change the libraries of ${binary} (${result}):\n${output}")
+            endif()
+            math(EXPR rewritten "${rewritten} + 1")
+        endif()
+        # The name a library gives itself is not what it is loaded by, once
+        # all references lead into the bundle, but it may as well be there
+        # too. It has to fit where the old one was, which it now and then
+        # does not: then it stays, harmless.
+        install_name_of("${binary}" own)
+        if(own AND NOT own MATCHES "^/usr/lib/" AND NOT own MATCHES "^/System/")
+            reference_into("${binary}" reference)
+            if(NOT own STREQUAL reference)
+                execute_process(COMMAND "${INSTALL_NAME_TOOL}" -id "${reference}" "${binary}"
+                                RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+                if(NOT result EQUAL 0)
+                    math(EXPR names_left "${names_left} + 1")
+                endif()
+            endif()
+        endif()
+    endwhile()
+    message(STATUS "Looked at ${examined} binaries of the bundle for libraries still outside:")
+    message(STATUS "  brought in: ${brought}")
+    message(STATUS "  changed the libraries of ${rewritten} of them")
+    if(names_left GREATER 0)
+        message(STATUS "  ${names_left} keep the name they gave themselves where they came from, no room for another")
+    endif()
+    # Reading nothing at all would pass for doing nothing at all
+    if(examined LESS 100 OR rewritten LESS 1)
+        message(FATAL_ERROR "That is fewer binaries than the bundle has: something went wrong reading them")
+    endif()
+endfunction()
+
+bring_libraries_in()
+
+# Once more over all of them: anything left that is neither the system's
+# nor inside the bundle would only show on another Mac
+function(check_libraries)
+    file(GLOB_RECURSE binaries LIST_DIRECTORIES false
+         "${macos}/*" "${frameworks}/*" "${contents}/PlugIns/*" "${contents}/Resources/qml/*")
+    set(examined 0)
+    set(references 0)
+    foreach(binary IN LISTS binaries)
+        is_macho("${binary}" macho)
+        if(NOT macho)
+            continue()
+        endif()
+        math(EXPR examined "${examined} + 1")
+        libraries_of("${binary}" libraries)
+        foreach(library IN LISTS libraries)
+            math(EXPR references "${references} + 1")
+            if(library MATCHES "^/usr/lib/" OR library MATCHES "^/System/" OR library MATCHES "^@executable_path/")
+                continue()
+            endif()
+            message(FATAL_ERROR "${binary} still refers to ${library}, which is not in the bundle")
+        endforeach()
+    endforeach()
+    if(examined LESS 60 OR references LESS 800)
+        message(FATAL_ERROR "Checked ${examined} binaries and ${references} references: fewer than the bundle has")
+    endif()
+    message(STATUS "Checked all ${references} references of ${examined} binaries: the system's, or into the bundle")
+endfunction()
+
+check_libraries()
+
+# 5. Prune what nothing reaches (2026-11-29): macdeployqt brings whole Qt,
+#    which is a third of the bundle again for parts Klash never touches.
+#    Three cuts, each checked:
+#
+#    a. plugin kinds nothing here loads: Qt3D's content importers and
+#       renderers, multimedia, the virtual keyboard's input context, the
+#       SQL drivers, the native macOS QML style, and PlugIns/quick, which
+#       duplicates the QML plugins that live in their modules
+#    b. QML modules nothing imports. Each is only removed after the
+#       remaining QML shows no import and no non-optional depends on it,
+#       so a module that is used anywhere aborts the deploy rather than
+#       the app. With the QtQuick.Controls styles go Kirigami's theme
+#       files for them, which are what would import them
+#    c. frameworks and libraries nothing left refers to, found by walking
+#       the references from the main executable and every remaining
+#       plugin and QML plugin
+#
+#    What deliberately stays: QtMultimedia (MauiKit's ToastArea imports
+#    it, non-optionally, and the controls module depends on it), the
+#    Qt.labs modules (the file dialogs and Controls' table delegate use
+#    them), QtSvg (the SVG image and icon plugins link it), and QtPdf if
+#    something kept turns out to link it.
+set(PRUNE_PLUGIN_DIRS geometryloaders multimedia platforminputcontexts renderers sceneparsers sqldrivers styles quick)
+# Single plugins nothing loads: the PDF image format is the only thing
+# that would keep the whole QtPdf framework (8 MB) in the bundle
+set(PRUNE_PLUGIN_FILES imageformats/libqpdf.dylib)
+set(PRUNE_QML
+    QtQuick/VirtualKeyboard
+    QtQuick/VectorImage
+    QtQuick/Timeline
+    QtQuick/Scene3D
+    QtQuick/Scene2D
+    QtQuick/Particles
+    QtQuick/Pdf
+    QtQuick/tooling
+    QtQuick/LocalStorage
+    QtQml/StateMachine
+    QtQml/XmlListModel
+    QtQml/LocalStorage
+    # The styles QtQuick.Controls imports optionally. Only Basic stays,
+    # which the module needs and Kirigami builds on
+    QtQuick/Controls/Fusion
+    QtQuick/Controls/Material
+    QtQuick/Controls/Imagine
+    QtQuick/Controls/Universal
+    QtQuick/Controls/iOS
+    QtQuick/Controls/macOS
+    QtQuick/Controls/FluentWinUI3
+    QtQuick/Controls/NativeStyle
+    QtQuick/Controls/designer)
+
+# The module a QML directory is, as imports name it
+function(module_of qml_dir out)
+    file(RELATIVE_PATH relative "${contents}/Resources/qml" "${qml_dir}")
+    string(REPLACE "/" "." name "${relative}")
+    set(${out} "${name}" PARENT_SCOPE)
+endfunction()
+
+function(prune_qml)
+    # The QML modules refer to their plugin binaries through links, which
+    # macdeployqt pointed at PlugIns/quick — the one copy. Before any
+    # directory is removed, such links become the real files they point
+    # at, so that no removal can leave one of them dangling. (A dangling
+    # one would trip up the check below, the reference walk and the
+    # signing alike.) The plugins were among what the library step
+    # rewrote, so the copies come out pointing into the bundle.
+    file(GLOB_RECURSE links LIST_DIRECTORIES false
+         "${contents}/Resources/qml/*" "${contents}/PlugIns/*")
+    set(materialized 0)
+    foreach(link IN LISTS links)
+        if(NOT IS_SYMLINK "${link}")
+            continue()
+        endif()
+        get_filename_component(target "${link}" REALPATH)
+        if(NOT EXISTS "${target}")
+            message(FATAL_ERROR "${link} points at ${target}, which does not exist")
+        endif()
+        file(REMOVE "${link}")
+        file(COPY_FILE "${target}" "${link}")
+        math(EXPR materialized "${materialized} + 1")
+    endforeach()
+    message(STATUS "Made ${materialized} links to plugin binaries into real files")
+
+    # Kirigami's theme files for the pruned styles are what import them;
+    # they go first, so that they do not veto the styles
+    foreach(style IN ITEMS Material)
+        set(path "${contents}/Resources/qml/org/kde/kirigami/styles/${style}")
+        if(EXISTS "${path}")
+            file(REMOVE_RECURSE "${path}")
+        endif()
+    endforeach()
+    set(removed_modules "")
+    foreach(directory IN LISTS PRUNE_QML)
+        set(path "${contents}/Resources/qml/${directory}")
+        if(NOT EXISTS "${path}")
+            continue()
+        endif()
+        module_of("${path}" name)
+        # Nothing else in the bundle's QML may want it: a hard import in a
+        # qmldir, a depends, or an import in a QML file, which has no
+        # optional form. Files of the module being pruned do not count,
+        # and neither do the +<Style>/ variant directories of other
+        # modules, which the engine only loads when that style is
+        # selected — the optional import in directory form. (Literal
+        # finds, so that the plus of a qualifier is not a quantifier.)
+        set(wanted "")
+        set(qml_files "")
+        set(prune_qualifiers "")
+        foreach(candidate IN LISTS PRUNE_QML)
+            get_filename_component(segment "${candidate}" NAME)
+            list(APPEND prune_qualifiers "+${segment}")
+        endforeach()
+        file(GLOB_RECURSE walk LIST_DIRECTORIES false "${contents}/Resources/qml/*")
+        foreach(f IN LISTS walk)
+            get_filename_component(n "${f}" NAME)
+            if(NOT n MATCHES "^(qmldir|.*\\.qml)$")
+                continue()
+            endif()
+            file(RELATIVE_PATH rel "${contents}/Resources/qml" "${f}")
+            set(skip FALSE)
+            foreach(candidate IN LISTS PRUNE_QML)
+                string(FIND "${rel}" "${candidate}/" at)
+                if(at EQUAL 0)
+                    set(skip TRUE)
+                    break()
+                endif()
+            endforeach()
+            if(NOT skip)
+                foreach(qualifier IN LISTS prune_qualifiers)
+                    string(FIND "${rel}" "/${qualifier}/" at)
+                    if(NOT at EQUAL -1)
+                        set(skip TRUE)
+                        break()
+                    endif()
+                endforeach()
+            endif()
+            if(NOT skip)
+                list(APPEND qml_files "${f}")
+            endif()
+        endforeach()
+        foreach(f IN LISTS qml_files)
+            file(READ "${f}" text)
+            string(FIND "${text}" "import ${name}" at)
+            if(NOT at EQUAL -1)
+                # An optional import of it is fine; a plain one is not
+                string(REGEX MATCHALL "(^|\n)[ \t]*(optional[ \t]+)?(import|depends)[ \t]+${name}[^\n]*" lines "${text}")
+                foreach(line IN LISTS lines)
+                    if(NOT line MATCHES "optional")
+                        string(STRIP "${line}" line)
+                        set(wanted "${f}: ${line}")
+                        break()
+                    endif()
+                endforeach()
+            endif()
+            if(wanted)
+                break()
+            endif()
+        endforeach()
+        if(wanted)
+            message(FATAL_ERROR "Refusing to prune ${name}: still wanted\n  ${wanted}")
+        endif()
+        file(REMOVE_RECURSE "${path}")
+        list(APPEND removed_modules "${name}")
+    endforeach()
+    message(STATUS "Pruned QML modules: ${removed_modules}")
+endfunction()
+
+prune_qml()
+
+# The plugin kinds nothing loads
+foreach(directory IN LISTS PRUNE_PLUGIN_DIRS)
+    file(REMOVE_RECURSE "${contents}/PlugIns/${directory}")
+endforeach()
+foreach(file IN LISTS PRUNE_PLUGIN_FILES)
+    file(REMOVE "${contents}/PlugIns/${file}")
+endforeach()
+
+# Frameworks and libraries nothing left refers to
+function(prune_unreferenced)
+    set(roots "${macos}/Klash")
+    file(GLOB_RECURSE more LIST_DIRECTORIES false
+         "${contents}/PlugIns/*" "${contents}/Resources/qml/*")
+    list(APPEND roots ${more})
+    set(keep "")
+    set(queue "${roots}")
+    while(NOT queue STREQUAL "")
+        list(POP_BACK queue item)
+        if(item IN_LIST keep)
+            continue()
+        endif()
+        is_macho("${item}" macho)
+        if(NOT macho)
+            continue()
+        endif()
+        list(APPEND keep "${item}")
+        rpaths_of("${item}" rpaths)
+        libraries_of("${item}" libraries)
+        foreach(library IN LISTS libraries)
+            resolve_reference("${item}" "${library}" "${rpaths}" leads_to)
+            if(NOT leads_to STREQUAL "NOTFOUND" AND NOT leads_to MATCHES "^/usr/lib/" AND NOT leads_to MATCHES "^/System/")
+                list(APPEND queue "${leads_to}")
+            endif()
+        endforeach()
+    endwhile()
+    list(LENGTH keep kept)
+    if(kept LESS 60)
+        message(FATAL_ERROR "The reference walk kept only ${kept} binaries: something went wrong reading them")
+    endif()
+    file(GLOB_RECURSE candidates LIST_DIRECTORIES false "${frameworks}/*")
+    set(removed_files 0)
+    set(removed_bytes 0)
+    foreach(file IN LISTS candidates)
+        if(file IN_LIST keep OR IS_SYMLINK "${file}")
+            continue()
+        endif()
+        is_macho("${file}" macho)
+        if(NOT macho)
+            continue()
+        endif()
+        file(SIZE "${file}" bytes)
+        math(EXPR removed_bytes "${removed_bytes} + ${bytes}")
+        file(REMOVE "${file}")
+        math(EXPR removed_files "${removed_files} + 1")
+    endforeach()
+    # Framework bundles left without a binary go whole. (LIST_DIRECTORIES
+    # off would leave the directories out of the glob: exactly what is
+    # wanted here.)
+    file(GLOB bundles "${frameworks}/*.framework")
+    set(removed_frameworks "")
+    foreach(bundle IN LISTS bundles)
+        file(GLOB_RECURSE left LIST_DIRECTORIES false "${bundle}/*")
+        set(has_binary FALSE)
+        foreach(f IN LISTS left)
+            if(IS_SYMLINK "${f}")
+                continue()
+            endif()
+            is_macho("${f}" macho)
+            if(macho)
+                set(has_binary TRUE)
+                break()
+            endif()
+        endforeach()
+        if(NOT has_binary)
+            list(APPEND removed_frameworks "${bundle}")
+            file(REMOVE_RECURSE "${bundle}")
+        endif()
+    endforeach()
+    list(LENGTH removed_frameworks n_frameworks)
+    math(EXPR removed_mb "${removed_bytes} / 1000000")
+    message(STATUS "Pruned ${removed_files} unreferenced binaries (${removed_mb} MB) and ${n_frameworks} whole frameworks")
+endfunction()
+
+prune_unreferenced()
+
+# What the prune may have broken: a reference to a file that is gone now
+check_libraries()
+
+# 6. The oldest macOS this can run on, for the system to say so rather than
+#    crash: the highest minimum among the binaries, as each was built for
+#    its own
+set(lowest "0.0.0")
+file(GLOB_RECURSE binaries LIST_DIRECTORIES false
+     "${macos}/*" "${frameworks}/*" "${contents}/PlugIns/*" "${contents}/Resources/qml/*")
+foreach(binary IN LISTS binaries)
+    is_macho("${binary}" macho)
+    if(NOT macho)
+        continue()
+    endif()
+    execute_process(COMMAND "${VTOOL}" "-show-build" "${binary}" OUTPUT_VARIABLE build ERROR_VARIABLE output)
+    string(REGEX MATCHALL "minos[ \t]+[0-9]+\\.[0-9]+" minima "${build}")
+    foreach(minimum IN LISTS minima)
+        string(REGEX REPLACE "minos[ \t]+" "" minimum "${minimum}")
+        if(minimum VERSION_GREATER lowest)
+            set(lowest "${minimum}")
+        endif()
+    endforeach()
+endforeach()
+execute_process(COMMAND "${PLUTIL}" "-replace" "LSMinimumSystemVersion" "-string" "${lowest}" "${contents}/Info.plist"
+                RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "Could not write the minimum system version:\n${output}")
+endif()
+
+# 7. Signed. codesign --deep re-signs nested bundles only: the loose
+#    libraries in Frameworks, PlugIns and Resources/qml are sealed as
+#    resources of the app, which does not make their embedded signatures
+#    valid — and some of them were changed along the way. So every loose
+#    one is signed first, then the bundle whole.
+file(GLOB_RECURSE loose LIST_DIRECTORIES false
+     "${frameworks}/*.dylib" "${contents}/PlugIns/*" "${contents}/Resources/qml/*")
+set(signed_loose 0)
+foreach(file IN LISTS loose)
+    if(IS_SYMLINK "${file}")
+        continue()
+    endif()
+    is_macho("${file}" macho)
+    if(NOT macho)
+        continue()
+    endif()
+    execute_process(COMMAND "${CODESIGN}" "--force" "--sign" "${SIGNING_IDENTITY}" "${file}"
+                    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+    if(NOT result EQUAL 0)
+        message(FATAL_ERROR "Could not sign ${file} (${result}):\n${output}")
+    endif()
+    math(EXPR signed_loose "${signed_loose} + 1")
+endforeach()
+set(signing --force --deep --sign "${SIGNING_IDENTITY}")
+if(SIGNING_IDENTITY STREQUAL "-")
+    set(signed "ad hoc")
+else()
+    # What notarization asks of a signature
+    set(signed "as '${SIGNING_IDENTITY}'")
+    list(APPEND signing --options runtime --timestamp)
+endif()
+execute_process(COMMAND "${CODESIGN}" ${signing} "${app}" RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "codesign failed (${result}):\n${output}")
+endif()
+execute_process(COMMAND "${CODESIGN}" --verify --deep --strict "${app}" RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "The signature does not verify:\n${output}")
+endif()
+# And every loose library's own, which --deep leaves to the resources
+set(invalid 0)
+foreach(file IN LISTS loose)
+    if(IS_SYMLINK "${file}")
+        continue()
+    endif()
+    is_macho("${file}" macho)
+    if(NOT macho)
+        continue()
+    endif()
+    execute_process(COMMAND "${CODESIGN}" --verify --strict "${file}"
+                    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+    if(NOT result EQUAL 0)
+        message(FATAL_ERROR "The signature of ${file} does not verify:\n${output}")
+    endif()
+    math(EXPR invalid "${invalid} + 1")
+endforeach()
+
+# 8. Zipped as it is, signature included
+set(zip "${OUTPUT_DIR}/Klash-${VERSION}-macOS-${ARCH}.zip")
+file(REMOVE "${zip}")
+execute_process(COMMAND "${DITTO}" "-c" "-k" "--sequesterRsrc" "--keepParent" "${app}" "${zip}"
+                RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "Could not zip the app (${result}):\n${output}")
+endif()
+
+message(STATUS "Deployed ${app}")
+message(STATUS "  signed ${signed}; needs macOS ${lowest} or newer")
+message(STATUS "  zipped as ${zip}")
