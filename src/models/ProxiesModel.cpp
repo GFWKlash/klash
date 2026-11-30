@@ -90,6 +90,24 @@ void ProxiesModel::refresh()
     KlashCore::instance()->refreshProxies();
 }
 
+QString ProxiesModel::nameAt(int row) const
+{
+    if (row < 0 || row >= m_rows.size()) {
+        return {};
+    }
+    return m_rows.at(row).name;
+}
+
+bool ProxiesModel::hasName(const QString &name) const
+{
+    for (const KlashProxy &p : m_rows) {
+        if (p.name == name) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void ProxiesModel::sync()
 {
     QVector<KlashProxy> next;

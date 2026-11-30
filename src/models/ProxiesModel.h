@@ -46,6 +46,12 @@ public:
     // also follows KlashCore::proxiesChanged on its own)
     Q_INVOKABLE void refresh();
 
+    // Row lookups for callers outside a delegate: the proxies page selects
+    // the first group by name and checks that its selection still exists.
+    // nameAt() returns an empty string for a row that is not there.
+    Q_INVOKABLE QString nameAt(int row) const;
+    Q_INVOKABLE bool hasName(const QString &name) const;
+
     void beginResetModelPublic() { beginResetModel(); }
     void endResetModelPublic() { endResetModel(); }
 

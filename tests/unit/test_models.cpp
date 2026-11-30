@@ -141,6 +141,22 @@ private Q_SLOTS:
         QCOMPARE(model.data(model.index(0), ProxiesModel::GroupCountRole).toInt(), 1);
     }
 
+    void proxiesNameLookups()
+    {
+        setProxies({proxy("A"), proxy("Z", 0, {"A"}, "A"), proxy("M", 0, {"A"}, "A")});
+        ProxiesModel model;
+        model.setGroupsOnly(true);
+        QCOMPARE(model.nameAt(0), QStringLiteral("Z"));
+        QCOMPARE(model.nameAt(1), QStringLiteral("M"));
+        // A row that is not there yields no name
+        QCOMPARE(model.nameAt(2), QString());
+        QCOMPARE(model.nameAt(-1), QString());
+        QVERIFY(model.hasName(QStringLiteral("M")));
+        // Not a group, so the groups-only model does not list it
+        QVERIFY(!model.hasName(QStringLiteral("A")));
+        QVERIFY(!model.hasName(QStringLiteral("nope")));
+    }
+
     void unchangedSnapshotEmitsNothing()
     {
         setProxies({proxy("A", 10)});
