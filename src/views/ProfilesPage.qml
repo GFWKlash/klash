@@ -241,12 +241,16 @@ Maui.Page
 
     // A text action on a profile row. The style colors a button from the
     // palette of buttons, which stays dark on the highlighted row, so the
-    // label takes the colors of its row instead.
+    // label takes the colors of its row instead. Under a hovering pointer
+    // the style paints a light background, which would take the white
+    // label with it on the selected row: hovered, the label is back to the
+    // ordinary text color, as on any other row.
     component RowAction : ToolButton
     {
         id: _action
 
         readonly property color ink: _action.pressed || _action.down ? _action.Maui.Theme.highlightedTextColor
+                               : _action.hovered ? _action.Maui.Theme.textColor
                                : _profileDelegate.isCurrentItem ? _profileDelegate.Maui.Theme.highlightedTextColor
                                                                 : _action.Maui.Theme.textColor
 
