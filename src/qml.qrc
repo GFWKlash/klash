@@ -11,6 +11,7 @@
         <file>views/NarrowNavMenu.qml</file>
         <file>views/PageTitle.qml</file>
         <file>views/StatusChip.qml</file>
+        <file>views/ConfirmDialog.qml</file>
         <file>components/Snackbar.qml</file>
         <file>components/EmptyState.qml</file>
     </qresource>

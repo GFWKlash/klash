@@ -211,6 +211,31 @@ Maui.ApplicationWindow
         _snackbar.showError(message)
     }
 
+    // Stopping the core is confirmed first (docs/UX.md §3.3): the Home
+    // page's button, the status chip's menu and the tray menu all come
+    // through here, so there is one dialog and one wording for it
+    function requestStopCore()
+    {
+        if (Klash.KlashCore.coreRunning && !_stopCoreDialog.visible)
+            _stopCoreDialog.open()
+    }
+
+    ConfirmDialog
+    {
+        id: _stopCoreDialog
+
+        // Named for the snapshot harness (KLASH_SNAPSHOT_CALL)
+        objectName: "stopCoreDialog"
+
+        title: i18n("Stop the core?")
+        text: Klash.KlashCore.systemProxyActive
+              ? i18n("Connections going through the core are cut until it is started again. The system proxy is turned off as well.")
+              : i18n("Connections going through the core are cut until it is started again.")
+        actionText: i18n("Stop")
+
+        onConfirmed: Klash.KlashCore.stopCore()
+    }
+
     Connections
     {
         target: Klash.KlashCore

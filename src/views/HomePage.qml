@@ -123,13 +123,12 @@ Maui.Page
                         }
                     }
 
-                    Item { Layout.fillWidth: true }
-
                     Button
                     {
                         enabled: !Klash.KlashCore.coreStarting
                         text: Klash.KlashCore.coreRunning ? i18n("Stop") : i18n("Start")
-                        onClicked: Klash.KlashCore.coreRunning ? Klash.KlashCore.stopCore()
+                        // Stopping asks first
+                        onClicked: Klash.KlashCore.coreRunning ? root.requestStopCore()
                                                                : Klash.KlashCore.startCore()
                     }
                 }

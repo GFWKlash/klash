@@ -7,7 +7,9 @@
 #include "KlashApp.h"
 
 #include <QGuiApplication>
+#include <QMetaObject>
 #include <QPalette>
+#include <QWindow>
 #include <QtQml/QQmlEngine>
 
 #include "ConnectionsModel.h"
@@ -32,6 +34,29 @@ void KlashApp::initializeCore()
     // mobile entry point used to skip this and always ran the default
     // config after a restart)
     KlashCore::instance()->setConfigOverride(ProfileController::instance()->activeProfilePath());
+}
+
+void KlashApp::showWindow(QWindow *window)
+{
+    if (!window) {
+        return;
+    }
+    // A minimized window counts as shown, so it is not restored by show()
+    if (window->windowStates() & Qt::WindowMinimized) {
+        window->showNormal();
+    }
+    window->show();
+    window->raise();
+    window->requestActivate();
+}
+
+bool KlashApp::askStopCore(QWindow *window)
+{
+    if (!window) {
+        return false;
+    }
+    showWindow(window);
+    return QMetaObject::invokeMethod(window, "requestStopCore");
 }
 
 void KlashApp::registerQmlTypes()

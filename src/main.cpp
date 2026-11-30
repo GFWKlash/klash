@@ -47,6 +47,9 @@ int main(int argc, char *argv[])
     app.setOrganizationName("Maui");
     app.setWindowIcon(QIcon(":/assets/logo.png"));
 
+    // Creates MauiKit's app object. Among other things that selects
+    // MauiKit's controls style, which Qt only accepts before any QML has
+    // been loaded: this has to stay ahead of the engine below
     MauiApp::instance()->setIconName("qrc:/assets/logo.png");
 
     // The core is owned by the first process; further instances wake the
@@ -100,27 +103,39 @@ int main(int argc, char *argv[])
 #if defined(Q_OS_ANDROID) || defined(Q_OS_IOS)
     // TODO(M8): On Android we may need a service
 #else
+    // The main window once the QML has loaded, null before that
+    const auto mainWindow = [&engine]() -> QQuickWindow * {
+        const auto roots = engine.rootObjects();
+        return roots.isEmpty() ? nullptr : qobject_cast<QQuickWindow *>(roots.first());
+    };
+
     // Systray menu
     QMenu *menu = new QMenu;
     auto *core = KlashCore::instance();
 
-    auto toggleClashCore = menu->addAction(QIcon(":/assets/logo.png"), i18n("Run Clash core"));
-    QObject::connect(toggleClashCore, &QAction::triggered, core, [core]() {
-        if (core->coreRunning()) {
-            core->stopCore();
-        } else {
+    // The same question as the window's Stop button, asked by the window
+    // (KlashApp::askStopCore brings it back for that if it is out of the
+    // way)
+    auto toggleClashCore = menu->addAction(QIcon(":/assets/logo.png"), i18n("Start core"));
+    QObject::connect(toggleClashCore, &QAction::triggered, core, [core, mainWindow]() {
+        if (!core->coreRunning()) {
             core->startCore();
+        } else if (!KlashApp::askStopCore(mainWindow())) {
+            // No window to ask in
+            core->stopCore();
         }
     });
     auto updateToggleText = [toggleClashCore, core]() {
-        toggleClashCore->setText(core->coreRunning() ? i18n("Stop Clash core") : i18n("Run Clash core"));
+        toggleClashCore->setText(core->coreRunning() ? i18n("Stop core") : i18n("Start core"));
     };
     QObject::connect(core, &KlashCore::coreRunningChanged, toggleClashCore, updateToggleText);
     updateToggleText();
 
     // Profile submenu with quick switching
     auto *profiles = ProfileController::instance();
-    QMenu *profileMenu = menu->addMenu(QIcon::fromTheme("document-preview"), i18n("Profile"));
+    // Icon names as the sidebar has them (see Nav.cpp for how they were
+    // picked)
+    QMenu *profileMenu = menu->addMenu(QIcon::fromTheme("document-import"), i18n("Profile"));
     auto rebuildProfileMenu = [profileMenu, profiles]() {
         profileMenu->clear();
         const QVariantList entries = profiles->profiles();
@@ -200,15 +215,11 @@ int main(int argc, char *argv[])
     updateTooltip();
 
     // A left click on the tray icon toggles the main window
-    QObject::connect(&systray, &QSystemTrayIcon::activated, &systray, [&engine](QSystemTrayIcon::ActivationReason reason) {
+    QObject::connect(&systray, &QSystemTrayIcon::activated, &systray, [mainWindow](QSystemTrayIcon::ActivationReason reason) {
         if (reason != QSystemTrayIcon::Trigger) {
             return;
         }
-        const auto roots = engine.rootObjects();
-        if (roots.isEmpty()) {
-            return;
-        }
-        auto *window = qobject_cast<QQuickWindow *>(roots.first());
+        auto *window = mainWindow();
         if (!window) {
             return;
         }
@@ -221,6 +232,7 @@ int main(int argc, char *argv[])
 
     // Keep running when the window is closed
     app.setQuitOnLastWindowClosed(false);
+
 #endif
 
     const QUrl url("qrc:/main.qml");
@@ -231,22 +243,13 @@ int main(int argc, char *argv[])
     QLocalServer::removeServer(QStringLiteral("klash.show"));
     auto *wakeServer = new QLocalServer(&app);
     wakeServer->listen(QStringLiteral("klash.show"));
-    QObject::connect(wakeServer, &QLocalServer::newConnection, wakeServer, [&engine, wakeServer]() {
+    QObject::connect(wakeServer, &QLocalServer::newConnection, wakeServer, [mainWindow, wakeServer]() {
         while (wakeServer->hasPendingConnections()) {
             QLocalSocket *conn = wakeServer->nextPendingConnection();
             conn->readAll();
             conn->deleteLater();
         }
-        const auto roots = engine.rootObjects();
-        if (roots.isEmpty()) {
-            return;
-        }
-        auto *window = qobject_cast<QQuickWindow *>(roots.first());
-        if (window) {
-            window->show();
-            window->raise();
-            window->requestActivate();
-        }
+        KlashApp::showWindow(mainWindow());
     });
 
     // Bring up the embedded core right away (unless disabled in settings);

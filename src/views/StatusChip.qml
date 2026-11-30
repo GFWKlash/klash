@@ -106,7 +106,8 @@ AbstractButton
         {
             text: Klash.KlashCore.coreRunning ? i18n("Stop core") : i18n("Start core")
             enabled: !Klash.KlashCore.coreStarting
-            onTriggered: Klash.KlashCore.coreRunning ? Klash.KlashCore.stopCore()
+            // Stopping asks first
+            onTriggered: Klash.KlashCore.coreRunning ? root.requestStopCore()
                                                      : Klash.KlashCore.startCore()
         }
 

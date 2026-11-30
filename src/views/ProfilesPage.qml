@@ -259,7 +259,7 @@ Maui.Page
 
     // Deletion confirmation (docs/UX.md §3.3): removing a profile deletes
     // the file on disk and cannot be undone
-    Dialog
+    ConfirmDialog
     {
         id: _removeDialog
 
@@ -274,43 +274,12 @@ Maui.Page
             open()
         }
 
-        anchors.centerIn: Overlay.overlay
-        width: Math.min(parent ? parent.width * 0.8 : 440, 440)
-        modal: true
         title: i18n("Remove profile")
+        text: isActive
+              ? i18n("Delete %1? It is the active profile and the core will fall back to no configuration.").arg(profileName)
+              : i18n("Delete %1? The configuration file will be removed from disk.").arg(profileName)
+        actionText: i18n("Remove")
 
-        ColumnLayout
-        {
-            width: parent.width
-            spacing: Maui.Style.space.medium
-
-            Label
-            {
-                Layout.fillWidth: true
-                wrapMode: Text.WrapAnywhere
-                text: _removeDialog.isActive
-                      ? i18n("Delete %1? It is the active profile and the core will fall back to no configuration.").arg(_removeDialog.profileName)
-                      : i18n("Delete %1? The configuration file will be removed from disk.").arg(_removeDialog.profileName)
-            }
-
-            DialogButtonBox
-            {
-                Button
-                {
-                    text: i18n("Cancel")
-                    onClicked: _removeDialog.reject()
-                }
-
-                Button
-                {
-                    text: i18n("Remove")
-                    onClicked:
-                    {
-                        Klash.Profiles.removeProfile(_removeDialog.profileId)
-                        _removeDialog.accept()
-                    }
-                }
-            }
-        }
+        onConfirmed: Klash.Profiles.removeProfile(profileId)
     }
 }
