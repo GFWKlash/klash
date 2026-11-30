@@ -9,7 +9,14 @@ include(core/backend.cmake)
 set(klash_SRCS
     main.cpp
     ${KLASH_BACKEND_SRCS}
-)
+    )
+
+if(APPLE)
+    # Leaves the Dock while the window is closed, so the app can live in
+    # the tray alone, and brings the window back when the app is opened
+    # again
+    list(APPEND klash_SRCS helpers/MacOSDock.mm helpers/MacOSReopen.mm)
+endif()
 
 set(klash_ASSETS
     lib_assets.qrc
@@ -67,7 +74,7 @@ target_link_libraries(${PROJECT_NAME} ${CMAKE_SOURCE_DIR}/clash/clash.a pthread)
 if(APPLE)
     # Required by the Go runtime archive on Darwin
     target_link_libraries(${PROJECT_NAME}
-        "-framework CoreFoundation" "-framework Security")
+        "-framework CoreFoundation" "-framework Security" "-framework AppKit")
 elseif(UNIX)
     # Required by the Go runtime archive on Linux
     target_link_libraries(${PROJECT_NAME} resolv)

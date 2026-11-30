@@ -11,7 +11,13 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QtQml/QQmlEngine>
+#include <QTimer>
 #include <QDebug>
+
+#ifdef Q_OS_MACOS
+#include "MacOSDock.h"
+#include "MacOSReopen.h"
+#endif
 
 #ifdef Q_OS_ANDROID
 #include <QGuiApplication>
@@ -112,6 +118,30 @@ int main(int argc, char *argv[])
     // Systray menu
     QMenu *menu = new QMenu;
     auto *core = KlashCore::instance();
+
+    // The window comes and goes from here too (docs/UX.md §2.6): with it
+    // closed the app may be out of the macOS Dock, the tray being the one
+    // place left to reach it
+    auto toggleWindow = menu->addAction(i18n("Show window"));
+    QObject::connect(toggleWindow, &QAction::triggered, menu, [mainWindow]() {
+        QQuickWindow *window = mainWindow();
+        if (!window) {
+            return;
+        }
+        if (window->isVisible()) {
+            window->hide();
+        } else {
+            KlashApp::showWindow(window);
+        }
+    });
+    const auto updateToggleWindow = [toggleWindow, mainWindow]() {
+        const QQuickWindow *window = mainWindow();
+        toggleWindow->setText(window && window->isVisible() ? i18n("Hide window") : i18n("Show window"));
+    };
+    // Read afresh each time the menu opens: the window changes on its own
+    QObject::connect(menu, &QMenu::aboutToShow, menu, updateToggleWindow);
+    updateToggleWindow();
+    menu->addSeparator();
 
     // The same question as the window's Stop button, asked by the window
     // (KlashApp::askStopCore brings it back for that if it is out of the
@@ -214,25 +244,34 @@ int main(int argc, char *argv[])
     QObject::connect(core, &KlashCore::coreRunningChanged, &systray, updateTooltip);
     updateTooltip();
 
-    // A left click on the tray icon toggles the main window
-    QObject::connect(&systray, &QSystemTrayIcon::activated, &systray, [mainWindow](QSystemTrayIcon::ActivationReason reason) {
-        if (reason != QSystemTrayIcon::Trigger) {
-            return;
-        }
-        auto *window = mainWindow();
-        if (!window) {
-            return;
-        }
-        window->setVisible(!window->isVisible());
-        if (window->isVisible()) {
-            window->raise();
-            window->requestActivate();
-        }
-    });
+    // A left click is left to Qt: it opens the menu, as with any other
+    // status item of the system, and reports a Trigger on top, which is
+    // not taken up here. The window comes and goes through the menu's
+    // Show window, never unasked (docs/UX.md §2.6).
 
     // Keep running when the window is closed
     app.setQuitOnLastWindowClosed(false);
 
+#ifdef Q_OS_MACOS
+    // While the window is closed or hidden the app lives in the tray alone,
+    // leaving the Dock and the app switcher as well and coming back with
+    // the window. Only where there is a tray icon to be reached through.
+    const bool trayShown = systray.isVisible() && QSystemTrayIcon::isSystemTrayAvailable();
+    // The window exists once the QML has loaded below
+    QTimer::singleShot(0, &app, [mainWindow, trayShown]() {
+        QQuickWindow *window = mainWindow();
+        if (!window) {
+            return;
+        }
+        // Opening the app again (Finder, Spotlight) brings the window back.
+        // A bundled app gets that as a request to this process, which
+        // would otherwise only be put back in the Dock
+        MacOSReopen::showWindowOnReopen(window);
+        if (trayShown) {
+            MacOSDock::hideWhileClosed(window);
+        }
+    });
+#endif
 #endif
 
     // Before the window is created
