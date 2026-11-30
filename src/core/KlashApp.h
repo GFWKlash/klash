@@ -20,6 +20,13 @@ void initializeCore();
 // Registers the org.maui.klash QML module (singletons and model types)
 void registerQmlTypes();
 
+// Gives Klash's windows the system's window buttons. MauiKit's windows
+// draw their own decorations by default and leave the buttons to the app,
+// and Klash draws none: its main window had no way at all to be closed or
+// minimized. Call before any window is created, as a window made
+// frameless first would be rebuilt once this runs.
+void disableClientSideDecorations(QQmlEngine &engine);
+
 // Brings the main window back and to the front: shown again when closed
 // or hidden, restored when minimized, and activated. Every way of getting
 // at the window from outside it comes through here: the tray, another

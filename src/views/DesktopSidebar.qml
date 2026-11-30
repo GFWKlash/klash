@@ -20,6 +20,10 @@ Item
 
     anchors.fill: parent
 
+    // Room left above the rows, for the window buttons that sit on the
+    // sidebar's top where the window has no title bar of its own (macOS)
+    property int topInset: 0
+
     signal itemSelected(int index)
 
     ListView
@@ -28,7 +32,7 @@ Item
 
         anchors.fill: parent
         anchors.margins: Maui.Style.space.small
-        anchors.topMargin: Maui.Style.space.medium
+        anchors.topMargin: control.topInset + Maui.Style.space.medium
         anchors.bottomMargin: Maui.Style.space.medium
 
         spacing: Maui.Style.space.tiny

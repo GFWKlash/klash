@@ -19,7 +19,35 @@ Maui.ApplicationWindow
 {
     id: root
 
-    title: "Klash"
+    // On macOS the window has no title bar of its own: the pages run up to
+    // the top edge of the window and the system's window buttons sit on
+    // them, as in apps with a sidebar. There the head bar does for a
+    // toolbar, and drags the window by itself (Maui.ToolBar). Anywhere
+    // else the title bar stays, and with a Qt that lacks the window flags
+    // this takes (6.9).
+    readonly property bool windowButtonsOnPage: Maui.Handy.isMac && Qt.ExpandedClientAreaHint !== undefined
+    // What those buttons take: a strip along the top edge, reaching this
+    // far in from the left corner (measured on macOS 26: x 9-69, y 9-23)
+    readonly property int windowButtonsHeight: 32
+    readonly property int windowButtonsWidth: 80
+    // Room a head bar leaves at its left when the pages fill the window on
+    // their own, with no sidebar: the window buttons would otherwise sit
+    // on the bar's first button
+    readonly property int headBarRoomForWindowButtons: windowButtonsOnPage && !isWide ? windowButtonsWidth : 0
+
+    flags: windowButtonsOnPage
+           ? (Qt.Window | Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint)
+           : Qt.Window
+
+    // The system would still write the window's title over the middle of
+    // the head bar
+    title: windowButtonsOnPage ? "" : "Klash"
+
+    // Qt keeps a window's content clear of the title bar, by padding the
+    // top of the control it puts around the content item. The pages are
+    // laid out for the window buttons themselves, so they grow back into
+    // that room (room there is none of anywhere else, nor in full screen)
+    readonly property int titleBarRoom: contentItem.y
 
     // The pages need this much for their narrow layout
     minimumWidth: Kirigami.Units.gridUnit * 20
@@ -68,6 +96,8 @@ Maui.ApplicationWindow
     {
         id: _sideBarView
         anchors.fill: parent
+        // Up into the room Qt leaves for the title bar (see titleBarRoom)
+        anchors.topMargin: -root.titleBarRoom
 
         sideBar.preferredWidth: Kirigami.Units.gridUnit * 10
         // The sidebar gives way exactly when the pages take their narrow
@@ -80,6 +110,7 @@ Maui.ApplicationWindow
         sideBarContent: DesktopSidebar
         {
             id: desktopSidebar
+            topInset: root.windowButtonsOnPage ? root.windowButtonsHeight : 0
         }
 
         Item
@@ -95,6 +126,7 @@ Maui.ApplicationWindow
                 // 0 in the Nav page registry
                 visible: Klash.Nav.currentPageIndex === 0
                 headBar.preferredHeight: root.headBarContentHeight
+                headBar.leftPadding: headBar.padding + root.headBarRoomForWindowButtons
                 Maui.Controls.showCSD: true
             }
 
@@ -105,6 +137,7 @@ Maui.ApplicationWindow
                 // 1 in the Nav page registry
                 visible: Klash.Nav.currentPageIndex === 1
                 headBar.preferredHeight: root.headBarContentHeight
+                headBar.leftPadding: headBar.padding + root.headBarRoomForWindowButtons
                 Maui.Controls.showCSD: true
             }
 
@@ -115,6 +148,7 @@ Maui.ApplicationWindow
                 // 2 in the Nav page registry
                 visible: Klash.Nav.currentPageIndex === 2
                 headBar.preferredHeight: root.headBarContentHeight
+                headBar.leftPadding: headBar.padding + root.headBarRoomForWindowButtons
                 Maui.Controls.showCSD: true
             }
 
@@ -125,6 +159,7 @@ Maui.ApplicationWindow
                 // 3 in the Nav page registry
                 visible: Klash.Nav.currentPageIndex === 3
                 headBar.preferredHeight: root.headBarContentHeight
+                headBar.leftPadding: headBar.padding + root.headBarRoomForWindowButtons
                 Maui.Controls.showCSD: true
             }
 
@@ -135,8 +170,45 @@ Maui.ApplicationWindow
                 // 4 in the Nav page registry
                 visible: Klash.Nav.currentPageIndex === 4
                 headBar.preferredHeight: root.headBarContentHeight
+                headBar.leftPadding: headBar.padding + root.headBarRoomForWindowButtons
                 Maui.Controls.showCSD: true
             }
+        }
+    }
+
+    // Where the title bar over the sidebar would be dragged from: the band
+    // the window buttons leave at the top of the sidebar, where no row is.
+    // The sidebar takes presses anywhere in it, so this lies on top. It is
+    // only there with the window buttons and the sidebar in view, and
+    // drags and double taps as Maui.ToolBar does it.
+    Item
+    {
+        id: _sidebarDragStrip
+
+        // Named for the snapshot harness (KLASH_SNAPSHOT_DRAG)
+        objectName: "sidebarDragStrip"
+
+        readonly property bool inView: root.windowButtonsOnPage && root.isWide
+
+        visible: inView
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.topMargin: -root.titleBarRoom
+        width: _sideBarView.sideBar.width
+        height: root.windowButtonsHeight
+
+        TapHandler
+        {
+            onTapped: if (tapCount === 2) root.toggleMaximized()
+
+            gesturePolicy: TapHandler.DragThreshold
+        }
+
+        DragHandler
+        {
+            target: null
+            grabPermissions: TapHandler.CanTakeOverFromAnything
+            onActiveChanged: if (active) root.startSystemMove()
         }
     }
 

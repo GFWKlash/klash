@@ -235,6 +235,9 @@ int main(int argc, char *argv[])
 
 #endif
 
+    // Before the window is created
+    KlashApp::disableClientSideDecorations(engine);
+
     const QUrl url("qrc:/main.qml");
     engine.load(url);
 

@@ -6,11 +6,15 @@
 
 #include "KlashApp.h"
 
+#include <QDebug>
 #include <QGuiApplication>
 #include <QMetaObject>
+#include <QQmlComponent>
 #include <QPalette>
 #include <QWindow>
 #include <QtQml/QQmlEngine>
+
+#include <memory>
 
 #include "ConnectionsModel.h"
 #include "KlashCore.h"
@@ -57,6 +61,21 @@ bool KlashApp::askStopCore(QWindow *window)
     }
     showWindow(window);
     return QMetaObject::invokeMethod(window, "requestStopCore");
+}
+
+void KlashApp::disableClientSideDecorations(QQmlEngine &engine)
+{
+    // The setting is a QML singleton with no C++ interface
+    QQmlComponent step(&engine);
+    step.setData("import QtQuick\n"
+                 "import org.mauikit.controls as Maui\n"
+                 "QtObject { Component.onCompleted: Maui.CSD.enabled = false }\n",
+                 QUrl());
+    // Only there for the call, and must outlive it
+    const std::unique_ptr<QObject> run(step.create());
+    if (!run) {
+        qWarning() << "[Klash] could not switch to the system window frame:" << step.errors();
+    }
 }
 
 void KlashApp::registerQmlTypes()
