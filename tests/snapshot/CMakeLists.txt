@@ -2,6 +2,9 @@
 set(KLASH_SRC ${CMAKE_SOURCE_DIR}/src)
 include(${KLASH_SRC}/core/backend.cmake)
 
+# For the controls style the shared bootstrap selects
+find_package(Qt6 ${REQUIRED_QT_VERSION} REQUIRED COMPONENTS QuickControls2)
+
 set(SNAPSHOT_SRCS
     main.cpp
     ${KLASH_BACKEND_SRCS}
@@ -24,14 +27,25 @@ endif()
 
 target_link_libraries(klash_snapshot
     MauiKit4
-    Qt6::Quick Qt6::Qml Qt6::Network
+    Qt6::Quick Qt6::QuickControls2 Qt6::Qml Qt6::Network
     KF6::I18n)
 
 target_link_libraries(klash_snapshot ${CMAKE_SOURCE_DIR}/clash/clash.a pthread)
 
 if(APPLE)
+    # To exercise the Dock behaviour (KLASH_SNAPSHOT_DOCK=1) and to look at
+    # the window as the window system made it. The latter reaches the
+    # native window through QtGui's private headers, which ties the harness
+    # to this Qt build: fine for a check that runs on the machine it is
+    # built on, and nothing to warn about at every configure.
+    set(QT_NO_PRIVATE_MODULE_WARNING ON)
+    find_package(Qt6GuiPrivate ${REQUIRED_QT_VERSION} REQUIRED)
+    target_link_libraries(klash_snapshot Qt6::GuiPrivate)
+    target_sources(klash_snapshot PRIVATE
+        ${KLASH_SRC}/helpers/MacOSDock.mm
+        cocoa_window.mm)
     target_link_libraries(klash_snapshot
-        "-framework CoreFoundation" "-framework Security")
+        "-framework CoreFoundation" "-framework Security" "-framework AppKit")
 elseif(UNIX)
     target_link_libraries(klash_snapshot resolv)
 endif()
