@@ -93,7 +93,7 @@ Pane
                     {
                         Layout.fillWidth: true
                         visible: _connProxy.count > 0
-                        opacity: 0.6
+                        opacity: 0.68
                         text: _connProxy.count === 1 ? qsTr("1 active connection")
                               : qsTr("%1 active connections").arg(_connProxy.count)
                     }
@@ -136,7 +136,7 @@ Pane
                             Label
                             {
                                 anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-                                opacity: 0.6
+                                opacity: 0.68
                                 font.pointSize: 11
                                 horizontalAlignment: Text.AlignRight
                                 text: "↑ " + Klash.KlashTheme.formatBytes(_connDelegate.model.upload)
@@ -171,6 +171,14 @@ Pane
                 id: _logsTab
 
                 property bool followTail: true
+
+                function pinToTail()
+                {
+                    // The list's own way to its end: rows dropped at the top
+                    // move the content's origin, so contentHeight alone does
+                    // not tell where the end is
+                    _logView.positionViewAtEnd()
+                }
 
                 ColumnLayout
                 {
@@ -258,7 +266,7 @@ Pane
                     text: qsTr("Jump to end")
                     onClicked:
                     {
-                        _logView.contentY = Math.max(0, _logView.contentHeight - _logView.height)
+                        _logsTab.pinToTail()
                         _logsTab.followTail = true
                     }
                 }
@@ -270,9 +278,7 @@ Pane
                     function onCountChanged()
                     {
                         if (_logsTab.followTail && Klash.Logs.count > 0)
-                        {
-                            _logView.contentY = Math.max(0, _logView.contentHeight - _logView.height)
-                        }
+                            _logsTab.pinToTail()
                     }
                 }
 
@@ -280,9 +286,29 @@ Pane
                 {
                     target: _logView
 
-                    function onAtYEndChanged()
+                    // Only the user moving the view stops the follow; new
+                    // entries grow the content and leave the view short of
+                    // the end for a moment
+                    function onMovementStarted()
+                    {
+                        _logsTab.followTail = false
+                    }
+
+                    function onMovementEnded()
                     {
                         _logsTab.followTail = _logView.atYEnd
+                    }
+
+                    function onContentHeightChanged()
+                    {
+                        if (_logsTab.followTail)
+                            _logsTab.pinToTail()
+                    }
+
+                    function onHeightChanged()
+                    {
+                        if (_logsTab.followTail)
+                            _logsTab.pinToTail()
                     }
                 }
             }
@@ -317,7 +343,7 @@ Pane
                     {
                         Layout.fillWidth: true
                         visible: _rulesProxy.count > 0
-                        opacity: 0.6
+                        opacity: 0.68
                         text: _rulesProxy.count === 1 ? qsTr("1 rule") : qsTr("%1 rules").arg(_rulesProxy.count)
                     }
 

@@ -8,6 +8,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
+import org.kde.kirigami as Kirigami
 import org.mauikit.controls as Maui
 import org.maui.klash 1.0 as Klash
 import "../components"
@@ -17,9 +18,15 @@ Maui.Page
     id: control
 
     // Snapshot contract: drilling into a group is driven through this
-    // property (openPage(1, group)); on wide windows the master-detail
-    // layout keeps both panes visible instead
+    // property (openPage(1, group)); where both panes fit, the
+    // master-detail layout keeps them visible instead
     property string currentGroup: ""
+
+    // Both panes side by side only when this page is wide enough for the
+    // two of them. A wide window is not enough: with the sidebar open it
+    // takes its share, and below this the member toolbar no longer fits.
+    // Narrower pages drill into one group at a time instead.
+    readonly property bool twoPanes: control.width >= Maui.Style.units.gridUnit * 46
 
     // Keyboard hooks (docs/UX.md §3.6), driven by the main window shortcuts
     function refresh()
@@ -34,22 +41,55 @@ Maui.Page
             _searchField.forceActiveFocus()
     }
 
+    // With both panes shown the detail pane must not sit empty, and the
+    // selected group must be one the core still lists. An empty list is a
+    // core that is starting or reloading: the selection is then kept for
+    // when the groups come back.
+    function followGroups()
+    {
+        if (!control.twoPanes || _groupsModel.count === 0)
+            return
+        if (control.currentGroup.length === 0 || !_groupsModel.hasName(control.currentGroup))
+            control.currentGroup = _groupsModel.nameAt(0)
+    }
+
+    onTwoPanesChanged: control.followGroups()
+
     Keys.onEscapePressed: if (control.currentGroup.length > 0) control.currentGroup = ""
 
 
-    headBar.leftContent: ToolButton
-    {
-        visible: !root.isWide && control.currentGroup.length > 0
-        icon.name: "go-previous"
-        onClicked: control.currentGroup = ""
-    }
+    headBar.leftContent: [
+        NarrowNavMenu
+        {
+        },
+        ToolButton
+        {
+            // Drilled into a group on a narrow page: back to the groups
+            visible: !control.twoPanes && control.currentGroup.length > 0
+            icon.name: "go-previous"
+            onClicked: control.currentGroup = ""
+        }
+    ]
 
-    headBar.middleContent: Label
-    {
-        visible: control.currentGroup.length > 0
-        font.bold: true
-        text: control.currentGroup
-    }
+    headBar.middleContent: [
+        // The page name yields to the group's where both do not fit next to
+        // the back button and the status chip
+        PageTitle
+        {
+            visible: control.currentGroup.length === 0 || control.twoPanes
+                      || control.width >= Kirigami.Units.gridUnit * 26
+            text: i18n("Proxies")
+        },
+
+        // Drilled into a group: name it, as the other pages name themselves
+        Label
+        {
+            visible: !control.twoPanes && control.currentGroup.length > 0
+            elide: Text.ElideMiddle
+            Layout.maximumWidth: Maui.Style.units.gridUnit * 12
+            text: control.currentGroup
+        }
+    ]
 
     headBar.rightContent: StatusChip {}
 
@@ -58,6 +98,15 @@ Maui.Page
         id: _groupsModel
         groupsOnly: true
         Component.onCompleted: refresh()
+    }
+
+    Connections
+    {
+        target: _groupsModel
+
+        function onRowsInserted() { control.followGroups() }
+        function onRowsRemoved() { control.followGroups() }
+        function onModelReset() { control.followGroups() }
     }
 
     Klash.ProxyGroupModel
@@ -170,7 +219,10 @@ Maui.Page
         {
             id: _groupsPane
 
-            width: root.isWide ? Math.min(parent.width * 0.35, 340) : parent.width
+            // Hidden while drilled into a group, where the members take
+            // its place
+            visible: control.twoPanes || control.currentGroup.length === 0
+            width: control.twoPanes ? Math.min(parent.width * 0.35, 340) : parent.width
             height: parent.height
 
             // Empty states (docs/UX.md §3.1): stopped core with a start
@@ -196,6 +248,9 @@ Maui.Page
             {
                 anchors.fill: parent
                 visible: _groupsModel.count > 0
+                // Rows scrolled out of the list must not be painted over
+                // what sits above it: the browser does not clip by default
+                clip: true
 
                 flickable.header: Column
                 {
@@ -218,7 +273,7 @@ Maui.Page
                     required property int index
 
                     width: ListView.view.width
-                    isCurrentItem: root.isWide && model.name === control.currentGroup
+                    isCurrentItem: control.twoPanes && model.name === control.currentGroup
 
                     label1.text: model.name
                     label2.text: model.typeString
@@ -233,10 +288,10 @@ Maui.Page
             }
         }
 
-        // Pane divider (wide windows only)
+        // Pane divider (with both panes shown)
         Rectangle
         {
-            visible: root.isWide && _groupsModel.count > 0
+            visible: control.twoPanes && _groupsModel.count > 0
             x: _groupsPane.width
             width: 1
             height: parent.height
@@ -246,10 +301,10 @@ Maui.Page
         // ---- Members (detail) ----
         Item
         {
-            x: root.isWide && _groupsModel.count > 0 ? _groupsPane.width + 1 : 0
-            width: parent.width - (root.isWide && _groupsModel.count > 0 ? _groupsPane.width + 1 : 0)
+            x: control.twoPanes && _groupsModel.count > 0 ? _groupsPane.width + 1 : 0
+            width: parent.width - (control.twoPanes && _groupsModel.count > 0 ? _groupsPane.width + 1 : 0)
             height: parent.height
-            visible: root.isWide || control.currentGroup.length > 0
+            visible: control.twoPanes || control.currentGroup.length > 0
 
             ColumnLayout
             {
@@ -257,22 +312,17 @@ Maui.Page
                 spacing: 0
 
                 // Member pane toolbar: shared by the wide master-detail
-                // layout and the narrow drill-in
+                // layout and the narrow drill-in. When drilled in, the head
+                // bar carries the back button and the group's name
                 RowLayout
                 {
                     Layout.fillWidth: true
                     visible: control.currentGroup.length > 0
                     spacing: Maui.Style.space.small
 
-                    ToolButton
-                    {
-                        visible: !root.isWide
-                        icon.name: "go-previous"
-                        onClicked: control.currentGroup = ""
-                    }
-
                     Label
                     {
+                        visible: control.twoPanes
                         font.bold: true
                         elide: Text.ElideMiddle
                         Layout.maximumWidth: 160
@@ -286,6 +336,9 @@ Maui.Page
                         id: _searchField
                         Layout.fillWidth: true
                         Layout.maximumWidth: 220
+                        // A floor, so that a narrow row cannot squeeze the
+                        // field out of it
+                        Layout.minimumWidth: Maui.Style.units.gridUnit * 7
                         placeholderText: i18n("Filter nodes")
                         onAccepted: _searchField.text = _searchField.text.trim()
                     }
@@ -294,6 +347,10 @@ Maui.Page
                     {
                         id: _sortOrder
                         model: [i18n("Default order"), i18n("By delay")]
+                        // Sized to its labels: the style would give it the
+                        // width of a form field, which the row cannot spare
+                        Layout.minimumWidth: Maui.Style.units.gridUnit * 9
+                        Layout.maximumWidth: Maui.Style.units.gridUnit * 9
                     }
 
                     Button
@@ -331,6 +388,9 @@ Maui.Page
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     visible: control.currentGroup.length > 0 && _membersModel.count > 0
+                    // Rows scrolled out of the list must not be painted
+                    // over the toolbar above it
+                    clip: true
 
                     model: _membersProxy
 
@@ -350,7 +410,11 @@ Maui.Page
                         label2.text: model.typeString
                         label3.text: model.delay > 0 ? model.delay + " ms"
                                     : (model.delay < 0 ? i18n("timeout") : "—")
-                        label3.color: Klash.KlashTheme.delayColor(model.delay)
+                        // The delay colors are picked to sit on the page, not
+                        // on the selection: there the value takes the row's
+                        // own text color
+                        label3.color: _memberDelegate.isCurrentItem ? control.Maui.Theme.highlightedTextColor
+                                                                    : Klash.KlashTheme.delayColor(model.delay)
                         label3.font.bold: true
 
                         onClicked:

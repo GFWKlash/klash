@@ -6,6 +6,8 @@
 
 #include "KlashApp.h"
 
+#include <QGuiApplication>
+#include <QPalette>
 #include <QtQml/QQmlEngine>
 
 #include "ConnectionsModel.h"
@@ -45,4 +47,23 @@ void KlashApp::registerQmlTypes()
     qmlRegisterType<ConnectionsModel>(KLASH_URI, 1, 0, "ConnectionsModel");
     qmlRegisterType<RulesModel>(KLASH_URI, 1, 0, "RulesModel");
     qmlRegisterType<StringSortFilterProxyModel>(KLASH_URI, 1, 0, "SortFilterProxyModel");
+}
+
+void KlashApp::applySnapshotTheme()
+{
+    if (qgetenv("KLASH_SNAPSHOT_THEME") != "dark") {
+        return;
+    }
+
+    // The dark theme's own colours, so the result matches a dark session
+    QPalette palette;
+    palette.setColor(QPalette::Window, QColor(0x27, 0x2c, 0x2e));
+    palette.setColor(QPalette::WindowText, QColor(0xf4, 0xf5, 0xf6));
+    palette.setColor(QPalette::Base, QColor(0x1a, 0x21, 0x22));
+    palette.setColor(QPalette::Text, QColor(0xf4, 0xf5, 0xf6));
+    palette.setColor(QPalette::Button, QColor(0x27, 0x2c, 0x2e));
+    palette.setColor(QPalette::ButtonText, QColor(0xf4, 0xf5, 0xf6));
+    palette.setColor(QPalette::Highlight, QColor(0x64, 0xb5, 0xf6));
+    palette.setColor(QPalette::HighlightedText, QColor(0x23, 0x23, 0x23));
+    QGuiApplication::setPalette(palette);
 }

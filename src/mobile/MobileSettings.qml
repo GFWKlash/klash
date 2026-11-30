@@ -55,7 +55,7 @@ Pane
                 readonly property var names: [qsTr("Debug"), qsTr("Info"), qsTr("Warning"),
                                               qsTr("Error"), qsTr("Silent")]
                 anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-                opacity: 0.6
+                opacity: 0.68
                 // logLevel is never -1: while stopped it reports the level
                 // the next start uses
                 text: names[Klash.KlashCore.logLevel] ?? ""

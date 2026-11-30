@@ -6,6 +6,8 @@
 
 #pragma once
 
+class QQmlEngine;
+
 // Bootstrap shared by every entry point (desktop, mobile, snapshot
 // harness) so they cannot drift apart.
 namespace KlashApp
@@ -16,4 +18,9 @@ void initializeCore();
 
 // Registers the org.maui.klash QML module (singletons and model types)
 void registerQmlTypes();
+
+// Snapshot hook: KLASH_SNAPSHOT_THEME=dark applies a dark palette. Offscreen
+// there is no colour scheme to go by, so this moves what follows the palette:
+// the semantic tokens and the custom mobile controls.
+void applySnapshotTheme();
 }

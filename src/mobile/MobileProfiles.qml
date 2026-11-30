@@ -46,7 +46,7 @@ Pane
         {
             visible: Klash.Profiles.profiles.length > 0
             topPadding: 8
-            opacity: 0.6
+            opacity: 0.68
             text: Klash.Profiles.profiles.length === 1 ? qsTr("1 profile")
                   : qsTr("%1 profiles").arg(Klash.Profiles.profiles.length)
         }
@@ -95,13 +95,18 @@ Pane
                 checkmark: active
                 // Keep the ⋯ buttons in one column whichever row is active
                 reserveCheckmark: true
+                // The expiry date must stay readable, so these lines wrap
+                // rather than being cut at the row's end
+                wrapText: true
+                // Non-breaking spaces keep each label with its value when
+                // the line wraps
                 subtitle: control.sourceLabel(modelData.source)
-                          + "  ·  " + qsTr("updated %1").arg(control.formatDate(modelData.updated))
+                          + "  ·  " + qsTr("updated\u00a0%1").arg(control.formatDate(modelData.updated))
                 detail: modelData.total > 0
                         ? qsTr("%1 of %2 used").arg(Klash.KlashTheme.formatBytes(modelData.download + modelData.upload))
                                                .arg(Klash.KlashTheme.formatBytes(modelData.total))
                           + (modelData.expire > 0
-                             ? "  ·  " + qsTr("expires %1").arg(control.formatDate(modelData.expire))
+                             ? "  ·\u00a0" + qsTr("expires\u00a0%1").arg(control.formatDate(modelData.expire))
                              : "")
                         : ""
                 // Only a quota close to its end deserves a warning color

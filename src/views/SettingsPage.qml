@@ -16,28 +16,13 @@ Maui.Page
     id: control
 
 
-    headBar.leftContent: NavMenuButton
-    {
-        visible: !root.isWide
-        onNavigate: (index) => root.openPage(index)
-    }
+    headBar.leftContent: NarrowNavMenu {}
 
     headBar.rightContent: StatusChip {}
 
-    headBar.middleContent: RowLayout
+    headBar.middleContent: PageTitle
     {
-        Image
-        {
-            sourceSize.height: Maui.Style.iconSizes.medium
-            sourceSize.width: Maui.Style.iconSizes.medium
-            source: "qrc:/assets/logo.png"
-        }
-
-        Label
-        {
-            font.bold: true
-            text: i18n("Settings")
-        }
+        text: i18n("Settings")
     }
 
     Flickable
@@ -52,7 +37,10 @@ Maui.Page
         ColumnLayout
         {
             id: _mainLayout
-            width: Math.min(parent.width, Maui.Style.units.gridUnit * 45)
+            // Kept off the page edges: in a window too narrow for the full
+            // column width, the cards would otherwise run into the sidebar
+            // and into the window border
+            width: Math.min(parent.width - Maui.Style.space.big * 2, Maui.Style.units.gridUnit * 45)
             anchors.horizontalCenter: parent.horizontalCenter
             y: Maui.Style.space.big
             spacing: Maui.Style.space.medium

@@ -22,6 +22,36 @@ ApplicationWindow
     // the status bar exactly their color, in every style and theme
     background: Pane { padding: 0 }
 
+    // One accent for every control, the shared interactive token. It flips
+    // with the theme: dark in the light theme, where white keeps its
+    // contrast on it, light in the dark theme, where it carries dark ink.
+    palette.accent: Klash.KlashTheme.interactiveColor
+
+    // Snapshot/test hook: offscreen no color scheme is reported, so the dark
+    // theme is switched on from the entry point
+    property bool forceDarkTheme: false
+
+    Component.onCompleted:
+    {
+        // The Material style keeps its accent in an attached property that
+        // has no C++ API, and its module is not built for iOS. Where that
+        // style runs, an object is created from source to point the accent
+        // at the same token, on the window: controls inherit the style's
+        // values from the window, not from its content item.
+        if (Qt.platform.os === "ios")
+            return
+
+        Qt.createQmlObject('import QtQuick\n'
+                           + 'import QtQuick.Controls.Material\n'
+                           + 'import org.maui.klash 1.0 as Klash\n'
+                           + 'QtObject {\n'
+                           + '    Component.onCompleted: {\n'
+                           + '        root.Material.accent = Qt.binding(function () { return Klash.KlashTheme.interactiveColor })\n'
+                           + '        root.Material.theme = Qt.binding(function () { return root.forceDarkTheme ? Material.Dark : Material.System })\n'
+                           + '    }\n'
+                           + '}\n', root, "MaterialAccent")
+    }
+
     // Tab to select on creation (snapshot/test hook; -1 keeps the default)
     property int initialTab: -1
     onInitialTabChanged: if (initialTab >= 0) _tabBar.currentIndex = initialTab

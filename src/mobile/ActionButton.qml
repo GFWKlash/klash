@@ -7,6 +7,8 @@
 import QtQuick
 import QtQuick.Controls
 
+import org.maui.klash 1.0 as Klash
+
 // Filled call-to-action button with the same type and proportions as the
 // Connect button. The styles' own highlighted Button hugs its label (no
 // side padding, small corners, body-size text), which looks cramped next
@@ -45,7 +47,7 @@ Button
         elide: Text.ElideRight
         font: control.font
         color: !control.enabled ? Qt.rgba(0.5, 0.5, 0.5, 1)
-             : control.tinted ? control.palette.accent : "#ffffff"
+             : control.tinted ? control.palette.accent : Klash.KlashTheme.textOnInteractive
         text: control.text
     }
 }

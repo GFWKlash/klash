@@ -10,6 +10,7 @@
 #include <QGuiApplication>
 #include <QPalette>
 #include <QSettings>
+#include <QStyleHints>
 
 KlashTheme::KlashTheme(QObject *parent)
     : QObject(parent)
@@ -17,9 +18,13 @@ KlashTheme::KlashTheme(QObject *parent)
     QSettings settings;
     m_reducedMotion = settings.value(QStringLiteral("gui/reducedMotion"), false).toBool();
 
-    // Re-evaluate the semantic colors when the platform palette flips
-    // between light and dark (paletteChanged() itself is deprecated in Qt6)
+    // Re-evaluate the semantic colors when the platform flips between
+    // light and dark (paletteChanged() itself is deprecated in Qt6)
     qGuiApp->installEventFilter(this);
+    // MauiKit picks its light or dark theme from the colour scheme, so the
+    // tokens follow the same signal and cannot end up mixed with it
+    connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged,
+            this, &KlashTheme::paletteChanged);
 }
 
 bool KlashTheme::eventFilter(QObject *watched, QEvent *event)
@@ -38,6 +43,11 @@ KlashTheme *KlashTheme::instance()
 
 bool KlashTheme::isDarkPalette()
 {
+    const Qt::ColorScheme scheme = QGuiApplication::styleHints()->colorScheme();
+    if (scheme != Qt::ColorScheme::Unknown)
+        return scheme == Qt::ColorScheme::Dark;
+
+    // No scheme reported: go by the palette as before
     return QGuiApplication::palette().color(QPalette::Window).lightness() < 128;
 }
 
@@ -62,31 +72,43 @@ QString KlashTheme::systemFixedFontFamily() const
     return QFontDatabase::systemFont(QFontDatabase::FixedFont).family();
 }
 
+// The two shades of every role are picked against the darkest surface of
+// their theme, the head bar (#d6d9dd light, #2d3139 dark): each keeps at
+// least 4.5:1 there, so the color works as text on any surface, the head
+// bar and the cards included. Darker shades on light palettes and lighter
+// ones on dark palettes.
+
 QColor KlashTheme::successColor() const
 {
-    // Darker shades on light palettes and lighter ones on dark palettes so
-    // both dot fills and badge text keep contrast in either theme
-    return isDarkPalette() ? QColor(0x81, 0xc7, 0x84) : QColor(0x2e, 0x7d, 0x32);
+    return isDarkPalette() ? QColor(0x81, 0xc7, 0x84) : QColor(0x1f, 0x64, 0x24);
 }
 
 QColor KlashTheme::warningColor() const
 {
-    return isDarkPalette() ? QColor(0xff, 0xb7, 0x4d) : QColor(0xb2, 0x6a, 0x00);
+    return isDarkPalette() ? QColor(0xff, 0xb7, 0x4d) : QColor(0x8a, 0x52, 0x00);
 }
 
 QColor KlashTheme::errorColor() const
 {
-    return isDarkPalette() ? QColor(0xef, 0x53, 0x50) : QColor(0xc6, 0x28, 0x28);
+    return isDarkPalette() ? QColor(0xf2, 0x8b, 0x82) : QColor(0xb7, 0x1c, 0x1c);
 }
 
 QColor KlashTheme::unknownColor() const
 {
-    return isDarkPalette() ? QColor(0x9e, 0x9e, 0x9e) : QColor(0x75, 0x75, 0x75);
+    return isDarkPalette() ? QColor(0x9e, 0x9e, 0x9e) : QColor(0x5c, 0x5c, 0x5c);
 }
 
 QColor KlashTheme::interactiveColor() const
 {
-    return isDarkPalette() ? QColor(0x64, 0xb5, 0xf6) : QColor(0x1d, 0x99, 0xf3);
+    // Dark enough in the light theme to carry white and to stand off the
+    // window as a selection fill; light in the dark theme, where it carries
+    // dark ink instead
+    return isDarkPalette() ? QColor(0x64, 0xb5, 0xf6) : QColor(0x15, 0x65, 0xc0);
+}
+
+QColor KlashTheme::textOnInteractive() const
+{
+    return isDarkPalette() ? QColor(0x1b, 0x1b, 0x1c) : QColor(0xff, 0xff, 0xff);
 }
 
 QColor KlashTheme::delayColor(int delay) const

@@ -181,11 +181,11 @@ Pane
                         Layout.fillWidth: true
                         Layout.preferredWidth: 1
                         spacing: 2
-                        Label { opacity: 0.6; font.pointSize: 11
+                        Label { opacity: 0.68; font.pointSize: 11
                                 text: modelData.arrow + " " + modelData.label }
                         Label { font.pointSize: 17; font.weight: Font.DemiBold
                                 text: Klash.KlashTheme.formatBytes(modelData.rate) + "/s" }
-                        Label { opacity: 0.6; font.pointSize: 11
+                        Label { opacity: 0.68; font.pointSize: 11
                                 text: qsTr("%1 total").arg(Klash.KlashTheme.formatBytes(modelData.total)) }
                     }
                 }
@@ -238,7 +238,7 @@ Pane
         {
             visible: control.hasProfile && !control.running && _groupsModel.count === 0
             Layout.fillWidth: true
-            opacity: 0.6
+            opacity: 0.68
             wrapMode: Text.Wrap
             text: (control.vpnMode ? qsTr("Connect to pick nodes for the groups of %1.")
                                    : qsTr("Start the proxy to pick nodes for the groups of %1."))

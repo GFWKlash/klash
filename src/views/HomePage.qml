@@ -16,32 +16,18 @@ Maui.Page
 {
     id: control
 
-    headBar.leftContent: NavMenuButton
-    {
-        visible: !root.isWide
-        onNavigate: (index) => root.openPage(index)
-    }
+    // Red only for a failed start: a core the user stopped is not an
+    // error. The status chip in the head bar uses the same rule.
+    readonly property bool coreFailed: Klash.KlashCore.lastError.length > 0
+                                       && !Klash.KlashCore.coreRunning
+
+    headBar.leftContent: NarrowNavMenu {}
 
     headBar.rightContent: StatusChip {}
 
-    headBar.middleContent: RowLayout
+    headBar.middleContent: PageTitle
     {
-        spacing: 2
-        Layout.maximumWidth: 500
-        Layout.minimumWidth: 0
-
-        Image
-        {
-            sourceSize.height: Maui.Style.iconSizes.big
-            sourceSize.width: Maui.Style.iconSizes.big
-            source: "qrc:/assets/logo.png"
-        }
-
-        Label
-        {
-            font.bold: true
-            text: i18n("Klash")
-        }
+        text: i18n("Klash")
     }
 
     // First-run onboarding (docs/UX.md §4.1): without any profile the home
@@ -72,7 +58,10 @@ Maui.Page
         ColumnLayout
         {
             id: _mainLayout
-            width: Math.min(parent.width, Maui.Style.units.gridUnit * 45)
+            // Kept off the page edges: in a window too narrow for the full
+            // column width, the cards would otherwise run into the sidebar
+            // and into the window border
+            width: Math.min(parent.width - Maui.Style.space.big * 2, Maui.Style.units.gridUnit * 45)
             anchors.horizontalCenter: parent.horizontalCenter
             y: Maui.Style.space.big
             spacing: Maui.Style.space.medium
@@ -100,15 +89,23 @@ Maui.Page
                         radius: 7
                         color: Klash.KlashCore.coreRunning ? Klash.KlashTheme.successColor
                              : (Klash.KlashCore.coreStarting ? Klash.KlashTheme.warningColor
-                                                             : Klash.KlashTheme.errorColor)
+                                                             : (control.coreFailed ? Klash.KlashTheme.errorColor
+                                                                                   : Klash.KlashTheme.unknownColor))
                     }
 
+                    // Takes the room the button leaves and lets the text
+                    // elide in it, so a narrow card shortens the line
+                    // instead of pushing the button off
                     ColumnLayout
                     {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         spacing: 2
 
                         Label
                         {
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
                             font.bold: true
                             text: Klash.KlashCore.coreRunning ? i18n("Core is running")
                                 : (Klash.KlashCore.coreStarting ? i18n("Starting core...") : i18n("Core is stopped"))
@@ -116,6 +113,8 @@ Maui.Page
 
                         Label
                         {
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
                             opacity: 0.7
                             text: Klash.KlashCore.coreRunning
                                   ? Klash.KlashCore.coreVersion
@@ -140,7 +139,7 @@ Maui.Page
             Label
             {
                 Layout.fillWidth: true
-                visible: Klash.KlashCore.lastError.length > 0 && !Klash.KlashCore.coreRunning
+                visible: control.coreFailed
                 text: Klash.KlashCore.lastError
                 color: Klash.KlashTheme.errorColor
                 wrapMode: Text.WrapAnywhere
@@ -265,7 +264,7 @@ Maui.Page
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                                 text: _segmentButton.modelData.label
-                                color: _segmentButton.checked ? "#ffffff"
+                                color: _segmentButton.checked ? Klash.KlashTheme.textOnInteractive
                                                               : control.Maui.Theme.textColor
                             }
                         }

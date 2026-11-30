@@ -9,6 +9,7 @@ import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
 
+import org.kde.kirigami as Kirigami
 import org.mauikit.controls as Maui
 import org.maui.klash 1.0 as Klash
 import "../components"
@@ -18,33 +19,24 @@ Maui.Page
     id: control
 
 
-    headBar.leftContent: NavMenuButton
+    headBar.leftContent: NarrowNavMenu {}
+
+    headBar.middleContent: PageTitle
     {
-        visible: !root.isWide
-        onNavigate: (index) => root.openPage(index)
+        text: i18n("Profiles")
     }
 
-    headBar.middleContent: RowLayout
-    {
-        Image
-        {
-            sourceSize.height: Maui.Style.iconSizes.medium
-            sourceSize.width: Maui.Style.iconSizes.medium
-            source: "qrc:/assets/logo.png"
-        }
-
-        Label
-        {
-            font.bold: true
-            text: i18n("Profiles")
-        }
-    }
-
+    // Icon only where the labels would not fit next to the title and the
+    // status chip
     headBar.rightContent: [
         ToolButton
         {
             icon.name: "list-add"
             text: i18n("Add URL")
+            display: control.width < Kirigami.Units.gridUnit * 24 ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon
+            ToolTip.visible: hovered
+            ToolTip.delay: Maui.Style.units.toolTipDelay
+            ToolTip.text: text
             onClicked: _urlPopup.open()
         },
 
@@ -52,6 +44,10 @@ Maui.Page
         {
             icon.name: "document-open"
             text: i18n("Import file")
+            display: control.width < Kirigami.Units.gridUnit * 24 ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon
+            ToolTip.visible: hovered
+            ToolTip.delay: Maui.Style.units.toolTipDelay
+            ToolTip.text: text
             onClicked: _fileDialog.open()
         },
 
@@ -156,6 +152,9 @@ Maui.Page
     {
         anchors.fill: parent
         visible: Klash.Profiles.profiles.length > 0
+        // Rows scrolled out of the list must not be painted over the head
+        // bar: the browser does not clip by default
+        clip: true
 
         flickable.header: Column
         {
@@ -192,9 +191,16 @@ Maui.Page
 
             isCurrentItem: modelData.id === Klash.Profiles.activeProfile
 
+            // Only the host of a subscription: the full URL carries its
+            // token, which has no place on screen (in a shared window or a
+            // screenshot no less than on the list itself)
+            readonly property string sourceLabel: modelData.source.startsWith("http")
+                                                 ? modelData.source.replace(/^https?:\/\/([^\/?#]+).*$/, "$1")
+                                                 : i18n("local file")
+
             label1.text: modelData.name
                          + (modelData.id === Klash.Profiles.activeProfile ? "  ·  " + i18n("active") : "")
-            label2.text: (modelData.source.startsWith("http") ? modelData.source : i18n("local file"))
+            label2.text: _profileDelegate.sourceLabel
                          + "  ·  " + i18n("updated %1").arg(new Date(modelData.updated * 1000).toLocaleDateString())
 
             label3.text: (modelData.total > 0
@@ -203,8 +209,11 @@ Maui.Page
                          + (modelData.expire > 0
                             ? "  ·  " + i18n("expires %1").arg(new Date(modelData.expire * 1000).toLocaleDateString())
                             : "")
-            label3.color: modelData.total > 0 && (modelData.download + modelData.upload) / modelData.total > 0.9
-                          ? Klash.KlashTheme.warningColor : Klash.KlashTheme.unknownColor
+            // The status colors are picked to sit on the page, not on the
+            // selection: there the line takes the row's own text color
+            label3.color: _profileDelegate.isCurrentItem ? control.Maui.Theme.highlightedTextColor
+                          : (modelData.total > 0 && (modelData.download + modelData.upload) / modelData.total > 0.9
+                             ? Klash.KlashTheme.warningColor : Klash.KlashTheme.unknownColor)
 
             onClicked:
             {
@@ -214,19 +223,37 @@ Maui.Page
 
             // Actions sit on their own row so it's clear which profile
             // they act on
-            ToolButton
+            RowAction
             {
                 visible: _profileDelegate.modelData.source.startsWith("http")
                 text: i18n("Update")
                 onClicked: Klash.Profiles.updateProfile(_profileDelegate.modelData.id)
             }
 
-            ToolButton
+            RowAction
             {
                 text: i18n("Remove")
                 onClicked: _removeDialog.openFor(_profileDelegate.modelData.id,
                                                  _profileDelegate.modelData.name)
             }
+        }
+    }
+
+    // A text action on a profile row. The style colors a button from the
+    // palette of buttons, which stays dark on the highlighted row, so the
+    // label takes the colors of its row instead.
+    component RowAction : ToolButton
+    {
+        id: _action
+
+        readonly property color ink: _action.pressed || _action.down ? _action.Maui.Theme.highlightedTextColor
+                               : _profileDelegate.isCurrentItem ? _profileDelegate.Maui.Theme.highlightedTextColor
+                                                                : _action.Maui.Theme.textColor
+
+        contentItem: Label
+        {
+            text: _action.text
+            color: _action.ink
         }
     }
 

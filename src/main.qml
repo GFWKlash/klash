@@ -18,89 +18,50 @@ import "components"
 Maui.ApplicationWindow
 {
     id: root
+
     title: "Klash"
+
+    // The pages need this much for their narrow layout
+    minimumWidth: Kirigami.Units.gridUnit * 20
+    // Wide enough to keep the sidebar and still leave the pages room for
+    // their layouts: the sidebar is ten grid units wide, the pages need
+    // twice that beside it. MauiKit's own breakpoint is lower, and between
+    // the two the sidebar takes a third of the window and squeezes the pages
+    isWide: width >= Kirigami.Units.gridUnit * 30
+
+    // One accent for the whole UI. MauiKit draws selection, switches and
+    // focus rings with its accent, the mode segments use the shared
+    // interactive token: handing one to the other keeps them the same, and
+    // the token is dark enough in the light theme for a selected row to
+    // stand off the window and to carry light text
+    Maui.Style.accentColor: Klash.KlashTheme.interactiveColor
 
     // Tab to select when the Data page is opened (snapshot/test hook)
     property int initialDataTab: -1
+
+    // The five pages in Nav order. They all live for the session and take
+    // turns being visible, so each keeps its own state: the group selected
+    // in Proxies, the filter typed there, the tab open in Data.
+    readonly property list<Item> pages: [_homePage, _proxiesPage, _profilesPage, _dataPage, _settingsPage]
+    readonly property Item currentPage: root.pages[Klash.Nav.currentPageIndex]
+
+    // The head bar's content height, the same on every page. Left alone the
+    // bar takes the height of its tallest item, which differs from page to
+    // page, and everything under it jumps at each page change. This is the
+    // height of a button with an icon and a label, the tallest thing any
+    // page puts there.
+    readonly property int headBarContentHeight: Maui.Style.iconSizes.medium + Maui.Style.defaultPadding * 2
 
     function openPage(index, group)
     {
         // 0 = Home, 1 = Proxies, 2 = Profiles, 3 = Data, 4 = Settings
         // (mirrors the Nav page registry)
-        switch (index)
-        {
-        case 1:
-            _stackView.replace(_proxiesPageComp)
-            if (group !== undefined && group.length > 0)
-                _stackView.currentItem.currentGroup = group
-            break
-        case 2:
-            _stackView.replace(_profilesPageComp)
-            break
-        case 3:
-            _stackView.replace(_dataPageComp)
-            if (root.initialDataTab >= 0)
-                _stackView.currentItem.initialTab = root.initialDataTab
-            break
-        case 4:
-            _stackView.replace(_settingsPageComp)
-            break
-        default:
-            _stackView.replace(_homePageComp)
-            break
-        }
+        if (index === 1 && group !== undefined && group.length > 0)
+            _proxiesPage.currentGroup = group
+        if (index === 3 && root.initialDataTab >= 0)
+            _dataPage.initialTab = root.initialDataTab
 
         Klash.Nav.currentPageIndex = index
-    }
-
-    Component
-    {
-        id: _homePageComp
-
-        HomePage
-        {
-            Maui.Controls.showCSD: true
-        }
-    }
-
-    Component
-    {
-        id: _proxiesPageComp
-
-        ProxiesPage
-        {
-            Maui.Controls.showCSD: true
-        }
-    }
-
-    Component
-    {
-        id: _profilesPageComp
-
-        ProfilesPage
-        {
-            Maui.Controls.showCSD: true
-        }
-    }
-
-    Component
-    {
-        id: _dataPageComp
-
-        DataPage
-        {
-            Maui.Controls.showCSD: true
-        }
-    }
-
-    Component
-    {
-        id: _settingsPageComp
-
-        SettingsPage
-        {
-            Maui.Controls.showCSD: true
-        }
     }
 
     Maui.SideBarView
@@ -109,40 +70,72 @@ Maui.ApplicationWindow
         anchors.fill: parent
 
         sideBar.preferredWidth: Kirigami.Units.gridUnit * 10
+        // The sidebar gives way exactly when the pages take their narrow
+        // layout, which puts the navigation menu in the head bar instead
+        // (MauiKit's own breakpoint is lower than that), and hides itself
+        // rather than staying over the pages as a drawer
+        sideBar.collapsed: !root.isWide
+        sideBar.autoHide: true
 
         sideBarContent: DesktopSidebar
         {
             id: desktopSidebar
         }
 
-        StackView
+        Item
         {
-            id: _stackView
             anchors.fill: parent
-            initialItem: _homePageComp
 
-            // Page transitions (docs/UX.md §6.5): opacity only, gated on
-            // the reduced-motion preference
-            replaceEnter: Transition
+            // No transition between the pages: each one carries its own
+            // head bar, so fading the pages would fade the status chip too
+            HomePage
             {
-                NumberAnimation
-                {
-                    property: "opacity"
-                    from: 0
-                    to: 1
-                    duration: Klash.KlashTheme.reducedMotion ? 0 : 200
-                }
+                id: _homePage
+                anchors.fill: parent
+                // 0 in the Nav page registry
+                visible: Klash.Nav.currentPageIndex === 0
+                headBar.preferredHeight: root.headBarContentHeight
+                Maui.Controls.showCSD: true
             }
 
-            replaceExit: Transition
+            ProxiesPage
             {
-                NumberAnimation
-                {
-                    property: "opacity"
-                    from: 1
-                    to: 0
-                    duration: Klash.KlashTheme.reducedMotion ? 0 : 100
-                }
+                id: _proxiesPage
+                anchors.fill: parent
+                // 1 in the Nav page registry
+                visible: Klash.Nav.currentPageIndex === 1
+                headBar.preferredHeight: root.headBarContentHeight
+                Maui.Controls.showCSD: true
+            }
+
+            ProfilesPage
+            {
+                id: _profilesPage
+                anchors.fill: parent
+                // 2 in the Nav page registry
+                visible: Klash.Nav.currentPageIndex === 2
+                headBar.preferredHeight: root.headBarContentHeight
+                Maui.Controls.showCSD: true
+            }
+
+            DataPage
+            {
+                id: _dataPage
+                anchors.fill: parent
+                // 3 in the Nav page registry
+                visible: Klash.Nav.currentPageIndex === 3
+                headBar.preferredHeight: root.headBarContentHeight
+                Maui.Controls.showCSD: true
+            }
+
+            SettingsPage
+            {
+                id: _settingsPage
+                anchors.fill: parent
+                // 4 in the Nav page registry
+                visible: Klash.Nav.currentPageIndex === 4
+                headBar.preferredHeight: root.headBarContentHeight
+                Maui.Controls.showCSD: true
             }
         }
     }
@@ -182,13 +175,13 @@ Maui.ApplicationWindow
     Shortcut
     {
         sequence: "Ctrl+R"
-        onActivated: if (_stackView.currentItem.refresh) _stackView.currentItem.refresh()
+        onActivated: if (root.currentPage.refresh) root.currentPage.refresh()
     }
 
     Shortcut
     {
         sequence: "Ctrl+F"
-        onActivated: if (_stackView.currentItem.focusSearch) _stackView.currentItem.focusSearch()
+        onActivated: if (root.currentPage.focusSearch) root.currentPage.focusSearch()
     }
 
     Connections

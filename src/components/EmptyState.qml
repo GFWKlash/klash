@@ -48,7 +48,9 @@ ColumnLayout
             id: _description
             anchors.horizontalCenter: parent.horizontalCenter
             width: Math.min(parent.width, 320)
-            opacity: 0.6
+            // Dimmed, but not below 4.5:1 with the darkest ink the mobile
+            // styles use for it
+            opacity: 0.68
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WrapAtWordBoundaryOrAnywhere
             text: control.description

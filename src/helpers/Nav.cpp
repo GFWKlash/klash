@@ -10,25 +10,29 @@ Nav::Nav(QObject *parent)
     : QObject(parent)
 {
     // Labels stay untranslated here; each UI translates at the usage site
-    // (i18n on desktop, qsTr on mobile). Icons are freedesktop icon theme
-    // names chosen from the bundled Luv theme's coverage; the mobile tab
-    // bar is text-only and ignores them.
+    // (i18n on desktop, qsTr on mobile). Icons are names from the Luv theme
+    // MauiKit bundles; the mobile tab bar has SVGs of its own and ignores
+    // them. A name is only right if its drawing still reads as intended as
+    // a one-colour mask at 22 px, which the theme does not guarantee:
+    // network-workgroup is a folder, view-media-chart a music chart and
+    // settings-configure a hexagon. Check candidates with the snapshot
+    // harness (KLASH_SNAPSHOT_ICONS=<names>) before picking one.
     m_pages = QVariantList{
         QVariantMap{{QStringLiteral("id"), QStringLiteral("home")},
                     {QStringLiteral("name"), QStringLiteral("Home")},
                     {QStringLiteral("icon"), QStringLiteral("go-home")}},
         QVariantMap{{QStringLiteral("id"), QStringLiteral("proxies")},
                     {QStringLiteral("name"), QStringLiteral("Proxies")},
-                    {QStringLiteral("icon"), QStringLiteral("network-workgroup")}},
+                    {QStringLiteral("icon"), QStringLiteral("internet-services")}},
         QVariantMap{{QStringLiteral("id"), QStringLiteral("profiles")},
                     {QStringLiteral("name"), QStringLiteral("Profiles")},
                     {QStringLiteral("icon"), QStringLiteral("document-import")}},
         QVariantMap{{QStringLiteral("id"), QStringLiteral("data")},
                     {QStringLiteral("name"), QStringLiteral("Data")},
-                    {QStringLiteral("icon"), QStringLiteral("view-media-chart")}},
+                    {QStringLiteral("icon"), QStringLiteral("utilities-system-monitor")}},
         QVariantMap{{QStringLiteral("id"), QStringLiteral("settings")},
                     {QStringLiteral("name"), QStringLiteral("Settings")},
-                    {QStringLiteral("icon"), QStringLiteral("settings-configure")}},
+                    {QStringLiteral("icon"), QStringLiteral("applications-system")}},
     };
 }
 

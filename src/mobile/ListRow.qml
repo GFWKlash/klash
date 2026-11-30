@@ -34,6 +34,9 @@ ItemDelegate
     // Keep the check's space when unchecked, so trailing items line up
     // across rows
     property bool reserveCheckmark: false
+    // Wrap the subtitle and the detail instead of eliding them, for rows
+    // whose text must stay whole (a subscription's expiry date)
+    property bool wrapText: false
 
     default property alias trailing: _trailing.data
 
@@ -119,9 +122,12 @@ ItemDelegate
             {
                 Layout.fillWidth: true
                 visible: text.length > 0
-                elide: Text.ElideRight
+                wrapMode: control.wrapText ? Text.Wrap : Text.NoWrap
+                elide: control.wrapText ? Text.ElideNone : Text.ElideRight
                 font.pointSize: 11
-                opacity: 0.6
+                // Secondary, but not below 4.5:1 with the ink the mobile
+                // styles use on the card
+                opacity: 0.68
                 text: control.subtitle
             }
 
@@ -129,10 +135,11 @@ ItemDelegate
             {
                 Layout.fillWidth: true
                 visible: text.length > 0
-                elide: Text.ElideRight
+                wrapMode: control.wrapText ? Text.Wrap : Text.NoWrap
+                elide: control.wrapText ? Text.ElideNone : Text.ElideRight
                 font.pointSize: 11
                 color: control.detailColor
-                opacity: control.detailColor === control.palette.windowText ? 0.6 : 1
+                opacity: control.detailColor === control.palette.windowText ? 0.68 : 1
                 text: control.detail
             }
         }
@@ -169,7 +176,9 @@ ItemDelegate
                 source: "qrc:/org/maui/klash/mobile/icons/chevron.svg"
                 sourceSize: Qt.size(16, 16)
                 color: control.palette.windowText
-                opacity: 0.35
+                // Faint, as a hint only, but still at least 3:1 as a
+                // navigational sign
+                opacity: 0.55
             }
         }
     }

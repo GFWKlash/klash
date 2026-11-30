@@ -8,6 +8,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
+import org.kde.kirigami as Kirigami
 import org.mauikit.controls as Maui
 import org.maui.klash 1.0 as Klash
 import "../components"
@@ -32,34 +33,25 @@ Maui.Page
     }
 
 
-    headBar.leftContent: NavMenuButton
+    headBar.leftContent: NarrowNavMenu {}
+
+    headBar.middleContent: PageTitle
     {
-        visible: !root.isWide
-        onNavigate: (index) => root.openPage(index)
+        text: i18n("Data")
     }
 
-    headBar.middleContent: RowLayout
-    {
-        Image
-        {
-            sourceSize.height: Maui.Style.iconSizes.medium
-            sourceSize.width: Maui.Style.iconSizes.medium
-            source: "qrc:/assets/logo.png"
-        }
-
-        Label
-        {
-            font.bold: true
-            text: i18n("Data")
-        }
-    }
-
+    // Icon only where the labels would not fit next to the title and the
+    // status chip
     headBar.rightContent: [
         ToolButton
         {
             visible: _tabBar.currentIndex === 1 // logs
             icon.name: "edit-copy"
             text: i18n("Copy all")
+            display: control.width < Kirigami.Units.gridUnit * 24 ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon
+            ToolTip.visible: hovered
+            ToolTip.delay: Maui.Style.units.toolTipDelay
+            ToolTip.text: text
             enabled: Klash.Logs.count > 0
             onClicked:
             {
@@ -73,6 +65,10 @@ Maui.Page
             visible: _tabBar.currentIndex === 1 // logs
             icon.name: "edit-clear-all"
             text: i18n("Clear")
+            display: control.width < Kirigami.Units.gridUnit * 24 ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon
+            ToolTip.visible: hovered
+            ToolTip.delay: Maui.Style.units.toolTipDelay
+            ToolTip.text: text
             enabled: Klash.Logs.count > 0
             onClicked:
             {
@@ -196,6 +192,10 @@ Maui.Page
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         visible: _connProxy.count > 0
+                        // Rows scrolled out of the list must not be painted
+                        // over the tab bar above it: the browser does not
+                        // clip by default
+                        clip: true
 
                         model: _connProxy
 
@@ -261,8 +261,16 @@ Maui.Page
             {
                 id: _logsTab
 
-                // Follow the tail unless the user scrolled up (docs/UX.md §4.4)
+                // Follow the tail unless the user scrolled away (docs/UX.md §4.4)
                 property bool followTail: true
+
+                function pinToTail()
+                {
+                    // The list's own way to its end: rows dropped at the top
+                    // move the content's origin, so contentHeight alone does
+                    // not tell where the end is
+                    _logBrowser.flickable.positionViewAtEnd()
+                }
 
                 ColumnLayout
                 {
@@ -308,6 +316,7 @@ Maui.Page
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         visible: Klash.Logs.count > 0
+                        clip: true
 
                         model: Klash.Logs
 
@@ -346,8 +355,7 @@ Maui.Page
                     text: i18n("Jump to end")
                     onClicked:
                     {
-                        const f = _logBrowser.flickable
-                        f.contentY = Math.max(0, f.contentHeight - f.height)
+                        _logsTab.pinToTail()
                         _logsTab.followTail = true
                     }
                 }
@@ -360,10 +368,7 @@ Maui.Page
                     function onCountChanged()
                     {
                         if (_logsTab.followTail && Klash.Logs.count > 0)
-                        {
-                            const f = _logBrowser.flickable
-                            f.contentY = Math.max(0, f.contentHeight - f.height)
-                        }
+                            _logsTab.pinToTail()
                     }
                 }
 
@@ -371,10 +376,33 @@ Maui.Page
                 {
                     target: _logBrowser.flickable
 
-                    // The user scrolled away from the tail: stop following
-                    function onAtYEndChanged()
+                    // Only the user moving the view stops the follow. New
+                    // entries grow the content and leave the view short of
+                    // the end for a moment, so being at the end cannot be
+                    // what decides it.
+                    function onMovementStarted()
+                    {
+                        _logsTab.followTail = false
+                    }
+
+                    function onMovementEnded()
                     {
                         _logsTab.followTail = _logBrowser.flickable.atYEnd
+                    }
+
+                    // The rows are laid out after they are added, and the
+                    // view is resized after the page is shown: pin again
+                    // once either has happened
+                    function onContentHeightChanged()
+                    {
+                        if (_logsTab.followTail)
+                            _logsTab.pinToTail()
+                    }
+
+                    function onHeightChanged()
+                    {
+                        if (_logsTab.followTail)
+                            _logsTab.pinToTail()
                     }
                 }
             }
@@ -428,6 +456,7 @@ Maui.Page
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         visible: _rulesProxy.count > 0
+                        clip: true
 
                         model: _rulesProxy
 

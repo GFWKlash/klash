@@ -146,7 +146,7 @@ int main(int argc, char *argv[])
     menu->addSeparator();
 
     // Mode submenu (docs/UX.md §2.6): mirrors mihomo's Global/Rule/Direct
-    QMenu *modeMenu = menu->addMenu(QIcon::fromTheme("view-media-chart"), i18n("Mode"));
+    QMenu *modeMenu = menu->addMenu(QIcon::fromTheme("preferences-system"), i18n("Mode"));
     const QList<QPair<QAction *, int>> modeActions = {
         { modeMenu->addAction(i18n("Global")), 0 },
         { modeMenu->addAction(i18n("Rule")), 1 },

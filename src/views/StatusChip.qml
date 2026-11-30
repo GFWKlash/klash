@@ -12,8 +12,9 @@ import org.kde.kirigami as Kirigami
 import org.mauikit.controls as Maui
 import org.maui.klash 1.0 as Klash
 
-// Persistent status chip (docs/UX.md §2.5): core state dot, active mode
-// and the system proxy state, visible and actionable from every page.
+// Persistent status chip (docs/UX.md §2.5): the core state, the active mode
+// and the system proxy state, visible and actionable from every page. The
+// state is both colored and spelled out.
 // Tapping opens the quick controls: start/stop, mode and the system
 // proxy toggle (ClashX semantics).
 AbstractButton
@@ -31,8 +32,20 @@ AbstractButton
     readonly property string modeName: Klash.KlashCore.mode === 0 ? i18n("Global")
                                        : (Klash.KlashCore.mode === 2 ? i18n("Direct") : i18n("Rule"))
 
+    // The core state is spelled out; the dot only repeats it
+    readonly property string stateName: Klash.KlashCore.coreRunning ? i18n("Running")
+                                      : (Klash.KlashCore.coreStarting ? i18n("Starting…")
+                                       : (coreFailed ? i18n("Start failed") : i18n("Stopped")))
+
     hoverEnabled: true
     implicitHeight: Maui.Style.iconSizes.medium + Maui.Style.space.small
+    // The bar puts no trailing space after its last item, so keep the arrow
+    // off the window edge here
+    rightPadding: Maui.Style.space.medium
+
+    // The label is not the button's text property, so name it for assistive
+    // technology
+    Accessible.name: control.stateName + ", " + control.modeName
 
     background: Rectangle
     {
@@ -52,11 +65,25 @@ AbstractButton
             color: control.stateColor
         }
 
+        // A failed start is the one state that needs action: a second cue
+        // next to the colored text, for when color alone is not enough
+        Kirigami.Icon
+        {
+            visible: control.coreFailed
+            Layout.preferredWidth: Maui.Style.iconSizes.small
+            Layout.preferredHeight: Maui.Style.iconSizes.small
+            isMask: true
+            source: "emblem-error"
+            color: Klash.KlashTheme.errorColor
+        }
+
         Label
         {
-            text: control.modeName
+            text: control.stateName + "  ·  " + control.modeName
                   + (Klash.KlashCore.systemProxyActive ? "  ·  " + i18n("System proxy on")
                                                        : "")
+            color: control.coreFailed ? Klash.KlashTheme.errorColor
+                                      : control.Maui.Theme.textColor
         }
 
         Kirigami.Icon

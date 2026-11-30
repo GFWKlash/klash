@@ -33,10 +33,11 @@ ListRow
         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
         font.pointSize: 12
         font.weight: control.delay !== 0 ? Font.DemiBold : Font.Normal
-        // Never tested is not an error: neutral, not red
+        // Never tested is not an error: neutral, not red - secondary like
+        // the other subdued text, but still readable
         color: control.delay === 0 ? control.palette.windowText
                                    : Klash.KlashTheme.delayColor(control.delay)
-        opacity: control.delay === 0 ? 0.35 : 1
+        opacity: control.delay === 0 ? 0.68 : 1
         text: control.delay > 0 ? qsTr("%1 ms").arg(control.delay)
             : control.delay < 0 ? qsTr("Timeout") : "—"
     }

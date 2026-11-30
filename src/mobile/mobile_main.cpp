@@ -17,8 +17,6 @@
 #include <QQmlContext>
 #include <QtQml/QQmlEngine>
 #include <QQuickStyle>
-#include <QPalette>
-#include <QColor>
 #include <QDebug>
 
 #include <QtPlugin>
@@ -53,23 +51,15 @@ int main(int argc, char *argv[])
     QGuiApplication::setOrganizationName(QStringLiteral("Maui"));
     QGuiApplication::setApplicationName(QStringLiteral("klash"));
 
-    // One accent across the app: Material's default pink would compete
-    // with KlashTheme.interactiveColor used by the custom controls
-    qputenv("QT_QUICK_CONTROLS_MATERIAL_ACCENT", "#1d99f3");
-    qputenv("QT_QUICK_CONTROLS_MATERIAL_PRIMARY", "#1d99f3");
+    // The style's primary color can only be set from the environment, before
+    // the application exists, so it stays a constant. The accent is the
+    // shared interactive token and follows the theme: MobileMain.qml sets it
+    // on the window, for the Material style and the custom controls alike.
+    qputenv("QT_QUICK_CONTROLS_MATERIAL_PRIMARY", "#1565c0");
 
 #ifndef Q_OS_IOS
     // Follow the system's light/dark setting like the iOS style does
     qputenv("QT_QUICK_CONTROLS_MATERIAL_THEME", "System");
-    // The shared mobile controls draw with palette.accent, which Material
-    // leaves at its default (black) instead of Material.accent. Give it
-    // the same blue so buttons, checks and the tab bar agree. iOS keeps
-    // the system tint.
-    {
-        QPalette palette = QGuiApplication::palette();
-        palette.setColor(QPalette::Accent, QColor(0x1d, 0x99, 0xf3));
-        QGuiApplication::setPalette(palette);
-    }
 #endif
 
     // Native look: Material on Android, iOS style elsewhere (iOS)
@@ -82,6 +72,11 @@ int main(int argc, char *argv[])
 #endif
 
     KlashApp::initializeCore();
+
+    // Snapshot hook: KLASH_SNAPSHOT_THEME=dark. Offscreen no color scheme is
+    // reported, so the dark palette is applied by hand, before the QML
+    // resolves its colors
+    KlashApp::applySnapshotTheme();
 
     QQmlApplicationEngine engine;
     KlashApp::registerQmlTypes();
@@ -110,6 +105,10 @@ int main(int argc, char *argv[])
     // Snapshot hook: KLASH_SNAPSHOT=<png path> grabs the window and exits
     const QByteArray snapshotPath = qgetenv("KLASH_SNAPSHOT");
     if (!snapshotPath.isEmpty()) {
+        // The style's own theme is switched from MobileMain.qml
+        engine.rootObjects().first()->setProperty(
+            "forceDarkTheme", qgetenv("KLASH_SNAPSHOT_THEME") == "dark");
+
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QTimer::singleShot(4000, [window, snapshotPath]() {
             const QImage image = window->grabWindow();
