@@ -89,7 +89,7 @@ endif()
 
 if(UNIX AND NOT APPLE AND NOT ANDROID)
     if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/org.kde.klash.desktop)
-        install(FILES org.kde.klash.desktop DESTINATION ${XDG_APPS_INSTALL_DIR})
+        install(FILES org.kde.klash.desktop DESTINATION ${KDE_INSTALL_APPDIR})
     endif()
     if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/org.kde.klash.metainfo.xml)
         install(FILES org.kde.klash.metainfo.xml DESTINATION ${KDE_INSTALL_METAINFODIR})

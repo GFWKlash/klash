@@ -30,6 +30,19 @@ target_link_libraries(klash_snapshot
     Qt6::Quick Qt6::QuickControls2 Qt6::Qml Qt6::Network
     KF6::I18n)
 
+if(UNIX AND NOT APPLE)
+    # The harness loads the app's QML, and MauiKit registers the QML types it
+    # declares in C++ (Theme, Handy, CSD, ...) in its library, where the
+    # engine finds them by name once that library is in the process. The
+    # harness itself uses no MauiKit C++ symbol, so the GNU linker's
+    # --as-needed leaves libMauiKit4 out of the executable, every Maui.*
+    # type goes missing and no page loads. So for this one library the
+    # switch is off, around the library itself: CMake keeps these three
+    # together, in this order, where it places MauiKit4 in the link line.
+    target_link_libraries(klash_snapshot
+        "-Wl,--no-as-needed" MauiKit4 "-Wl,--as-needed")
+endif()
+
 target_link_libraries(klash_snapshot ${CMAKE_SOURCE_DIR}/clash/clash.a pthread)
 
 if(APPLE)

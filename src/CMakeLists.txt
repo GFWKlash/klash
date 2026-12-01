@@ -87,6 +87,18 @@ target_link_libraries(${PROJECT_NAME}
     Qt6::Quick Qt6::Qml Qt6::Network
     KF6::CoreAddons KF6::I18n)
 
+if(UNIX AND NOT APPLE AND NOT ANDROID)
+    # MauiKit registers the QML types it declares in C++ (Theme, Handy, CSD,
+    # ...) in its library, and the engine finds them by name once that
+    # library is in the process. Today it is, for MauiApp alone; the GNU
+    # linker's --as-needed would drop it if that use ever went, and every
+    # Maui.* type would go missing with it. So the dependency is kept on
+    # purpose, around the library itself, rather than by what main.cpp
+    # happens to call.
+    target_link_libraries(${PROJECT_NAME}
+        "-Wl,--no-as-needed" MauiKit4 "-Wl,--as-needed")
+endif()
+
 # Link to the embedded mihomo core (cgo c-archive)
 target_link_libraries(${PROJECT_NAME} ${CMAKE_SOURCE_DIR}/clash/clash.a pthread)
 
