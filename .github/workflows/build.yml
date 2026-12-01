@@ -2,39 +2,28 @@ name: Build
 
 on:
   push:
-    branches: [master]
+    branches: [master, ux-design]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   linux:
-    name: Linux build
+    name: Linux build and tests
     runs-on: ubuntu-24.04
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build extra-cmake-modules qt6-base-dev \
-            qt6-declarative-dev qt6-multimedia-dev qt6-svg-dev \
-            libkf6kirigami-dev libkf6coreaddons-dev libkf6i18n-dev \
-            libkf6config-dev libkf6notifications-dev libmauikit-dev \
-            golang-go python3
-
-      - name: Build the core archive
-        working-directory: clash
-        run: python3 build_clash.py
-
-      - name: Configure
-        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-
-      - name: Build
-        run: cmake --build build -j
+      # Ubuntu 24.04's packages cannot build Klash (Go too old, no KDE
+      # Frameworks 6, no MauiKit, Qt 6.4), so the script brings its own:
+      # about an hour, most of it building the frameworks from source.
+      - name: Build and test
+        run: tools/ci/linux.sh
 
   macos:
-    name: macOS build
-    runs-on: macos-14
+    name: macOS build and tests
+    runs-on: macos-latest
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
@@ -53,9 +42,15 @@ jobs:
           -DKLASH_QML_IMPORT_DIR="$HOME/.local/kde6/lib/qml"
 
       - name: Build
-        run: cmake --build build -j
+        run: cmake --build build -j --target klash klash_unit_tests klash_snapshot
 
       - name: Smoke test
         run: |
           rm -rf /tmp/klash-smoke-home
           ./tests/smoke/run_smoke.sh
+
+      - name: Unit tests
+        run: build/tests/unit/klash_unit_tests
+
+      - name: The UI loads
+        run: tools/ci/ui_check.sh build/tests/snapshot/klash_snapshot
