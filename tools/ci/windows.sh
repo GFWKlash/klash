@@ -74,6 +74,7 @@ fi
 export PATH="$MINGW_DIR/bin:$PATH"
 export CC="$(winpath "$MINGW_DIR/bin/gcc.exe")"
 export CXX="$(winpath "$MINGW_DIR/bin/g++.exe")"
+export CGO_ENABLED=1
 gcc --version | head -1
 "$QT_DIR/bin/qmake.exe" -query QT_VERSION
 

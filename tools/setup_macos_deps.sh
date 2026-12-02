@@ -116,7 +116,9 @@ if block in text:
     base.write_text(text.replace(block, note))
     print(">>> BaseWindow.qml: WindowShadow Loader removed")
 
-# 1b. MAUIWindows forgets AbstractPlatform::darkModeEnabled() = 0 in v4.0.2
+# 1b. MAUIWindows forgets AbstractPlatform::darkModeEnabled() = 0 in v4.0.2,
+#     and src/CMakeLists.txt sets mauikit_PLATFORM_SRCS under elseif(WIN32)
+#     without adding mauiwindows.cpp to target_sources(MauiKit4)
 win_h = root / 'src/platforms/windows/mauiwindows.h'
 if win_h.exists():
     wtext = win_h.read_text()
@@ -125,6 +127,15 @@ if win_h.exists():
         if anchor in wtext:
             win_h.write_text(wtext.replace(anchor, anchor + '\n    bool darkModeEnabled() override final { return false; }'))
             print(">>> mauiwindows.h: added missing darkModeEnabled() override")
+
+src_cmake = root / 'src/CMakeLists.txt'
+if src_cmake.exists():
+    ctext = src_cmake.read_text()
+    needle = 'elseif(WIN32)\n    set(mauikit_PLATFORM_SRCS\n        platforms/windows/mauiwindows.cpp)'
+    replacement = needle + '\n    target_sources(MauiKit${MAUI_MAJOR_VERSION} PRIVATE\n        platforms/windows/mauiwindows.cpp\n        platforms/windows/mauiwindows.h)'
+    if needle in ctext and 'target_sources(MauiKit${MAUI_MAJOR_VERSION} PRIVATE\n        platforms/windows/mauiwindows.cpp' not in ctext:
+        src_cmake.write_text(ctext.replace(needle, replacement))
+        print(">>> mauikit src/CMakeLists.txt: added mauiwindows.cpp to target_sources")
 PYEOF
         fi
         python3 - "$src" <<'PYEOF'
