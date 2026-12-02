@@ -1,2 +1,4 @@
 *.a
 *.h
+!klash_core.h
+libclash-android-*.so

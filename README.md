@@ -3,126 +3,54 @@
   <br>Klash<br>
 </h1>
 
-A cross-platform Clash GUI based on KDE MAUI kit.
+A cross-platform Clash GUI with an embedded [mihomo](https://github.com/MetaCubeX/mihomo) core.
+The desktop app is built with Qt 6 and MauiKit 4; the Android and iOS apps share its backend
+with a plain Qt Quick Controls UI.
 
-# Build
+| Platform | How traffic reaches the core | Status |
+|---|---|---|
+| Linux, macOS | Local mixed proxy, optional system proxy | Working |
+| Android | System VPN (`VpnService` + TUN) | Working, verified on the emulator |
+| iOS | Network Extension (packet tunnel) | Builds; needs signing to run on a device |
+| Windows | — | Not supported yet |
 
-We are currently recommending to build Klash on Arch Linux.
+## Architecture
 
-## Install Kirigami
+```
+QML ── KlashCore / models ── KlashCoreClient ── klashCall(json) ── mihomo (Go, c-archive)
+```
 
-Follow the instructions in https://develop.kde.org/docs/kirigami/introduction-getting_started/.
+- The core exposes one C function, `klashCall`, that takes and returns JSON
+  (`clash/klash_core.h`, `clash/api.go`). mihomo's REST controller is never started.
+- `KlashCoreClient` (`src/core`) is the only C++ that talks to the core. Its transport is
+  swappable: in-process on desktop and Android, relayed to the Network Extension on iOS.
+- `KlashCore` caches state for QML; the models update incrementally (no resets per poll).
 
-## Install mauikit
+See [docs/MOBILE.md](docs/MOBILE.md) for the mobile VPN design and [docs/UX.md](docs/UX.md)
+for the interaction spec.
 
-Install mauikit from the pacman package manger:
+## Building (desktop)
+
+Requirements: CMake ≥ 3.20, Qt ≥ 6.5, KF6 (CoreAddons, I18n), ECM, MauiKit 4, Go ≥ 1.24.
+
+On macOS, `tools/setup_macos_deps.sh` builds the KDE dependencies Homebrew does not ship;
+see [docs/BUILDING-macos.md](docs/BUILDING-macos.md).
 
 ```bash
-sudo pacman -S mauikit mauikit-filebrowsing
+cd clash && python3 build_clash.py && cd ..   # builds clash/clash.a
+cmake -S . -B build -G Ninja
+cmake --build build
 ```
 
-If the version provided by the package manager does not work, you need to build mauikit by yourself. Otherwise, jump to [Build Clash core](#build_clash_core).
-
-## Build mauikit(optionally)
-
-Fetch the code:
+## Tests
 
 ```bash
-wget https://invent.kde.org/maui/mauikit/-/archive/v2.1/mauikit-v2.1.tar
-wget https://invent.kde.org/maui/mauikit-filebrowsing/-/archive/v2.1/mauikit-filebrowsing-v2.1.tar
+bash tests/smoke/run_smoke.sh                 # drives the core through klashCall
+cmake --build build --target klash_unit_tests && ./build/tests/unit/klash_unit_tests
+cmake --build build --target klash_snapshot   # offscreen UI screenshots
 ```
 
-Extract the code:
+## Mobile
 
-```bash
-tar xvf mauikit-v2.1.tar
-tar xvf mauikit-filebrowsing-v2.1.tar
-```
-
-Build and install Maui Kit:
-
-```bash
-cd mauikit
-make build && cd build
-cmake ..
-make
-sudo make install
-```
-
-Return to the source code extraction folder.
-
-Build and install Maui Kit File Browsing component:
-
-```bash
-cd mauikit-filebrowsing
-make build && cd build
-cmake ..
-make
-sudo make install
-```
-
-## Build Clash core
-
-Golang 1.16 or higher is needed to build Clash core.
-
-Enter `clash` subdirectory and execute:
-
-```bash
-python3 build_clash.py
-```
-
-There will be a `clash.a` and a `clash.h` in the directory.
-
-## Build this project
-
-Return to the project root directory. Build it:
-
-```bash
-make build && cd build
-cmake ..
-make
-```
-
-The executable is under `build/bin`. Run it in the `build` directory:
-
-```bash
-bin/klash
-```
-
-# Build on macOS
-
-Follow the [instructions](https://community.kde.org/Guidelines_and_HOWTOs/Build_from_source/Mac#Installation_using_Craft) to install KDE Craft. Enter Craft environment:
-
-```sh
-source <craft-root-dir>/craft/craftenv.sh
-```
-
-## Install Qt on macOS
-
-Notice, it is recommended to install prebuilt Qt from Craft instead of compiling all from scratch. To do this, append `self.defaultTarget = '5.13.2'` at the end of `setTargets` in `etc/blueprints/craft-blueprints-kde/libs/qt5/qtbase/qtbase.py`.
-
-Then, in Craft env, run:
-
-```sh
-craft -i qtbase
-```
-
-## Install Kirigami and Mauikit on macOS
-
-Install Kirigami, and the dependencies will be installed automatically:
-
-```sh
-craft -i kirigami
-```
-
-Change Kirigami build target in `etc/blueprints/craft-blueprints-kde/kde/maui/mauikit/mauikit.py`, from `self.defaultTarget = '2.1.0'` to `self.defaultTarget = 'master'`.
-
-Then:
-
-```sh
-craft -i mauikit mauikit-filebrowsing
-```
-
-## Build Klash on macOS
-
-Under the project dir, follow the [instructions](#build-this-project) with the Craft environment.
+Android and iOS builds use `src/mobile` as a standalone CMake project; commands are in
+[docs/MOBILE.md](docs/MOBILE.md).

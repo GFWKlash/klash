@@ -1,223 +1,253 @@
+// Klash embedded core: mihomo built as a C archive.
+//
+// The whole C ABI is one function, klashCall (see api.go): the GUI sends
+// a JSON request {"method": "...", "params": {...}} and gets back
+// {"ok": true, "result": ...} or {"ok": false, "error": "..."}. A single
+// JSON entry point keeps the ABI stable, lets the same requests be relayed
+// unchanged to a core running in another process (the iOS Network
+// Extension), and removes the per-field getters the GUI used to call once
+// per row and role.
+//
+// mihomo's REST controller is never started: everything goes through
+// klashCall, so no local port can be used to control the core.
 package main
 
+import "C"
+
 import (
-	"C"
-	"encoding/json"
 	"fmt"
-	"io/ioutil"
 	"net"
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
+	"sync"
 
-	"github.com/Dreamacro/clash/config"
-	"github.com/Dreamacro/clash/constant"
-	"github.com/Dreamacro/clash/hub/executor"
-	"github.com/Dreamacro/clash/hub/route"
-	"github.com/Dreamacro/clash/log"
-	"github.com/oschwald/geoip2-golang"
+	"github.com/metacubex/mihomo/config"
+	"github.com/metacubex/mihomo/constant"
+	"github.com/metacubex/mihomo/hub/executor"
+	P "github.com/metacubex/mihomo/listener"
+	"github.com/metacubex/mihomo/log"
+	"github.com/metacubex/mihomo/tunnel"
+	"github.com/metacubex/mihomo/tunnel/statistic"
 	"github.com/phayes/freeport"
-	ClashConstant "github.com/Dreamacro/clash/constant"
 )
 
-func isAddrValid(addr string) bool {
-	if addr != "" {
-		comps := strings.Split(addr, ":")
-		v := comps[len(comps)-1]
-		if port, err := strconv.Atoi(v); err == nil {
-			if port > 0 && port < 65535 {
-				return checkPortAvailable(port)
-			}
-		}
-	}
-	return false
-}
+var (
+	// Serialises start / stop / reload; queries don't need it
+	lifecycleMu sync.Mutex
+	running     bool
+	// TUN file descriptor handed over by the platform VPN service (Android
+	// VpnService, iOS packet tunnel); 0 when the core runs without TUN.
+	// Remembered so a profile reload keeps the tunnel up.
+	tunFd int
+)
 
 func checkPortAvailable(port int) bool {
 	if port < 1 || port > 65534 {
 		return false
 	}
-	addr := ":"
-	l, err := net.Listen("tcp", addr+strconv.Itoa(port))
-	if err != nil {
-		log.Warnln("check port fail 0.0.0.0:%d", port)
-		return false
+	for _, addr := range []string{":", "127.0.0.1:"} {
+		l, err := net.Listen("tcp", addr+strconv.Itoa(port))
+		if err != nil {
+			log.Warnln("check port fail %s%d", addr, port)
+			return false
+		}
+		_ = l.Close()
 	}
-	_ = l.Close()
-
-	addr = "127.0.0.1:"
-	l, err = net.Listen("tcp", addr+strconv.Itoa(port))
-	if err != nil {
-		log.Warnln("check port fail 127.0.0.1:%d", port)
-		return false
-	}
-	_ = l.Close()
-	log.Infoln("check port %d success", port)
 	return true
 }
 
-//export initClashCore
-func initClashCore() {
-	configFile := filepath.Join(constant.Path.HomeDir(), constant.Path.Config())
-	constant.SetConfig(configFile)
+// fallbackPort picks a replacement for a busy port. The next few ports are
+// tried first so the result stays stable across launches (apps configured
+// by hand keep working more often than with a random port); a random free
+// port is the last resort.
+func fallbackPort(busy int) int {
+	for p := busy + 1; p <= busy+10 && p < 65535; p++ {
+		if checkPortAvailable(p) {
+			return p
+		}
+	}
+	if port, err := freeport.GetFreePort(); err == nil {
+		return port
+	}
+	return busy
 }
 
 func readConfig(path string) ([]byte, error) {
-	if _, err := os.Stat(path); os.IsNotExist(err) {
-		return nil, err
-	}
-	data, err := ioutil.ReadFile(path)
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
 	if len(data) == 0 {
-		return nil, fmt.Errorf("Configuration file %s is empty", path)
+		return nil, fmt.Errorf("configuration file %s is empty", path)
 	}
-	return data, err
+	return data, nil
 }
 
+// applyKlashOverrides adjusts a parsed profile to the way Klash runs the
+// core. It is applied on every start and every reload so a profile switch
+// cannot re-enable what Klash turns off.
+func applyKlashOverrides(raw *config.RawConfig) {
+	// No REST controller, no web UI: the GUI talks through klashCall
+	raw.ExternalController = ""
+	raw.ExternalControllerTLS = ""
+	raw.ExternalControllerUnix = ""
+	raw.ExternalControllerPipe = ""
+	raw.ExternalUI = ""
+	raw.Secret = ""
 
-func parseDefaultConfigThenStart(checkPort, allowLan bool) (*config.Config, error) {
-	buf, err := readConfig(constant.Path.Config())
-	if err != nil {
-		return nil, err
-	}
+	// Persist selected proxies between runs (cache.db under the home dir)
+	raw.Profile.StoreSelected = true
 
-	rawCfg, err := config.UnmarshalRawConfig(buf)
-	if err != nil {
-		return nil, err
-	}
-
-	if rawCfg.MixedPort == 0 {
-		if rawCfg.Port > 0 {
-			rawCfg.MixedPort = rawCfg.Port
-			rawCfg.Port = 0
-		} else if rawCfg.SocksPort > 0 {
-			rawCfg.MixedPort = rawCfg.SocksPort
-			rawCfg.SocksPort = 0
-		} else {
-			rawCfg.MixedPort = 7890
+	if tunFd > 0 {
+		// The platform created the interface and owns routing; mihomo only
+		// reads and writes packets on the descriptor
+		raw.Tun.Enable = true
+		raw.Tun.FileDescriptor = tunFd
+		raw.Tun.AutoRoute = false
+		raw.Tun.AutoDetectInterface = false
+		raw.Tun.AutoRedirect = false
+		// gVisor needs no knowledge of the interface addresses the
+		// platform assigned, unlike the system / mixed stacks
+		raw.Tun.Stack = constant.TunGvisor
+		if len(raw.Tun.DNSHijack) == 0 {
+			raw.Tun.DNSHijack = []string{"any:53"}
 		}
-
-		if rawCfg.SocksPort == rawCfg.MixedPort {
-			rawCfg.SocksPort = 0
-		}
-
-		if rawCfg.Port == rawCfg.MixedPort {
-			rawCfg.Port = 0
-		}
-
-	}
-
-	rawCfg.ExternalUI = ""
-	rawCfg.Profile.StoreSelected = false
-	if checkPort {
-		if !isAddrValid(rawCfg.ExternalController) {
-			port, err := freeport.GetFreePort()
-			if err != nil {
-				return nil, err
-			}
-			rawCfg.ExternalController = "127.0.0.1:" + strconv.Itoa(port)
-			rawCfg.Secret = ""
-		}
-		rawCfg.AllowLan = allowLan
-
-		if !checkPortAvailable(rawCfg.MixedPort) {
-			if port, err := freeport.GetFreePort(); err == nil {
-				rawCfg.MixedPort = port
+		// DNS hijacking needs mihomo's resolver; profiles written for
+		// system-proxy use often leave it off
+		if !raw.DNS.Enable {
+			raw.DNS.Enable = true
+			if len(raw.DNS.NameServer) == 0 {
+				raw.DNS.NameServer = []string{"223.5.5.5", "1.1.1.1"}
 			}
 		}
+	} else {
+		raw.Tun.Enable = false
+	}
+}
+
+// startCore loads the config file and applies it. It returns the mixed
+// port the profile asked for next to the one actually bound.
+func startCore(path string, checkPort bool, fd int) (requested, actual int, err error) {
+	lifecycleMu.Lock()
+	defer lifecycleMu.Unlock()
+
+	constant.SetConfig(path)
+	buf, err := readConfig(path)
+	if err != nil {
+		return 0, 0, err
 	}
 
-	cfg, err := config.ParseRawConfig(rawCfg)
+	raw, err := config.UnmarshalRawConfig(buf)
 	if err != nil {
-		return nil, err
+		return 0, 0, err
 	}
-	go route.Start(cfg.General.ExternalController, cfg.General.Secret)
+
+	if raw.MixedPort == 0 {
+		switch {
+		case raw.Port > 0:
+			raw.MixedPort, raw.Port = raw.Port, 0
+		case raw.SocksPort > 0:
+			raw.MixedPort, raw.SocksPort = raw.SocksPort, 0
+		default:
+			raw.MixedPort = 7890
+		}
+	}
+	if raw.SocksPort == raw.MixedPort {
+		raw.SocksPort = 0
+	}
+	if raw.Port == raw.MixedPort {
+		raw.Port = 0
+	}
+
+	requested = raw.MixedPort
+	if checkPort && !checkPortAvailable(raw.MixedPort) {
+		raw.MixedPort = fallbackPort(raw.MixedPort)
+	}
+
+	tunFd = fd
+	applyKlashOverrides(raw)
+
+	cfg, err := config.ParseRawConfig(raw)
+	if err != nil {
+		return 0, 0, err
+	}
+
 	executor.ApplyConfig(cfg, true)
-	return cfg, nil
+
+	// mihomo only logs a TUN failure and carries on as a plain proxy; for
+	// the VPN that is a dead tunnel, so report it as a failed start.
+	// ReCreateTun leaves Enable unset in the last config when it failed.
+	if fd > 0 && !P.GetTunConf().Enable {
+		reason := lastErrorLog()
+		stopCoreLocked()
+		if reason == "" {
+			reason = "the TUN interface could not be started"
+		}
+		return 0, 0, fmt.Errorf("%s", reason)
+	}
+
+	running = true
+	return requested, cfg.General.MixedPort, nil
 }
 
-//export verifyClashConfig
-func verifyClashConfig(content *C.char) *C.char {
+// reloadCore switches the running core to another profile without
+// recreating the inbound listeners (ports stay as they are).
+func reloadCore(path string) error {
+	lifecycleMu.Lock()
+	defer lifecycleMu.Unlock()
 
-	b := []byte(C.GoString(content))
-	cfg, err := executor.ParseWithBytes(b)
+	buf, err := readConfig(path)
 	if err != nil {
-		return C.CString(err.Error())
+		return err
 	}
-
-	if len(cfg.Proxies) < 1 {
-		return C.CString("No proxy found in config")
-	}
-	return C.CString("success")
-}
-
-//export run
-func run(checkConfig, allowLan bool) *C.char {
-	cfg, err := parseDefaultConfigThenStart(checkConfig, allowLan)
+	raw, err := config.UnmarshalRawConfig(buf)
 	if err != nil {
-		return C.CString(err.Error())
+		return err
 	}
-
-	portInfo := map[string]string{
-		"externalController": cfg.General.ExternalController,
-		"secret":             cfg.General.Secret,
-	}
-
-	jsonString, err := json.Marshal(portInfo)
+	applyKlashOverrides(raw)
+	cfg, err := config.ParseRawConfig(raw)
 	if err != nil {
-		return C.CString(err.Error())
+		return err
 	}
 
-	return C.CString(string(jsonString))
-}
-
-//export setUIPath
-func setUIPath(path *C.char) {
-	route.SetUIPath(C.GoString(path))
-}
-
-//export clashUpdateConfig
-func clashUpdateConfig(path *C.char) *C.char {
-	cfg, err := executor.ParseWithPath(C.GoString(path))
-	if err != nil {
-		return C.CString(err.Error())
-	}
+	constant.SetConfig(path)
 	executor.ApplyConfig(cfg, false)
-	return C.CString("success")
+	return nil
 }
 
-//export clashGetConfigs
-func clashGetConfigs() *C.char {
-	general := executor.GetGeneral()
-	jsonString, err := json.Marshal(general)
-	if err != nil {
-		return C.CString(err.Error())
-	}
-	return C.CString(string(jsonString))
+func stopCore() {
+	lifecycleMu.Lock()
+	defer lifecycleMu.Unlock()
+	stopCoreLocked()
 }
 
-//export verifyGEOIPDataBase
-func verifyGEOIPDataBase() bool {
-	mmdb, err := geoip2.Open(constant.Path.MMDB())
-	if err != nil {
-		log.Warnln("mmdb fail:%s", err.Error())
-		return false
-	}
-
-	_, err = mmdb.Country(net.ParseIP("114.114.114.114"))
-	if err != nil {
-		log.Warnln("mmdb lookup fail:%s", err.Error())
-		return false
-	}
-	return true
+func stopCoreLocked() {
+	// executor.Shutdown alone only closes the TUN listener: the proxy
+	// ports would stay open and keep forwarding. Close every inbound and
+	// every live connection so "stopped" means stopped.
+	P.ReCreateMixed(0, tunnel.Tunnel)
+	P.ReCreateHTTP(0, tunnel.Tunnel)
+	P.ReCreateSocks(0, tunnel.Tunnel)
+	P.ReCreateRedir(0, tunnel.Tunnel)
+	P.ReCreateTProxy(0, tunnel.Tunnel)
+	P.ReCreateShadowSocks("", tunnel.Tunnel)
+	P.ReCreateVmess("", tunnel.Tunnel)
+	P.PatchTunnel(nil, tunnel.Tunnel)
+	P.PatchInboundListeners(nil, tunnel.Tunnel, true)
+	executor.Shutdown()
+	statistic.DefaultManager.Range(func(c statistic.Tracker) bool {
+		_ = c.Close()
+		return true
+	})
+	tunFd = 0
+	running = false
 }
 
-//export getClashVersion
-func getClashVersion() *C.char {
-	return C.CString(ClashConstant.Version)
+func initCore(home string) {
+	constant.SetHomeDir(home)
+	constant.SetConfig(filepath.Join(home, "config.yaml"))
+	startLogCollector()
 }
 
 func main() {

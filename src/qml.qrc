@@ -1,7 +1,18 @@
 <RCC>
     <qresource prefix="/">
         <file>main.qml</file>
-        <file>views/MainView.qml</file>
+        <file>views/HomePage.qml</file>
+        <file>views/ProxiesPage.qml</file>
+        <file>views/ProfilesPage.qml</file>
+        <file>views/SettingsPage.qml</file>
+        <file>views/DataPage.qml</file>
         <file>views/DesktopSidebar.qml</file>
+        <file>views/NavMenuButton.qml</file>
+        <file>views/NarrowNavMenu.qml</file>
+        <file>views/PageTitle.qml</file>
+        <file>views/StatusChip.qml</file>
+        <file>views/ConfirmDialog.qml</file>
+        <file>components/Snackbar.qml</file>
+        <file>components/EmptyState.qml</file>
     </qresource>
 </RCC>

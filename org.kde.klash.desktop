@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Klash
+GenericName=Clash GUI
+Comment=A Clash frontend using the mihomo core
+Exec=klash
+Icon=klash
+Terminal=false
+Categories=Network;Qt;
+Keywords=proxy;clash;mihomo;network;
+X-KDE-StartupNotify=true

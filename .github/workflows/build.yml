@@ -1,0 +1,61 @@
+name: Build
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux build and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      # Ubuntu 24.04's packages cannot build Klash (Go too old, no KDE
+      # Frameworks 6, no MauiKit, Qt 6.4), so the script brings its own:
+      # about an hour, most of it building the frameworks from source.
+      - name: Build and test
+        run: tools/ci/linux.sh
+
+  macos:
+    name: macOS build and tests
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          brew install cmake ninja extra-cmake-modules qt go
+          ./tools/setup_macos_deps.sh "$HOME/.local/kde6"
+
+      - name: Build the core archive
+        working-directory: clash
+        run: python3 build_clash.py
+
+      - name: Configure
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$HOME/.local/kde6;$(brew --prefix)" \
+            -DKLASH_QML_IMPORT_DIR="$HOME/.local/kde6/lib/qml"
+
+      - name: Build
+        run: cmake --build build -j --target klash klash_unit_tests klash_snapshot
+
+      - name: Smoke test
+        run: |
+          rm -rf /tmp/klash-smoke-home
+          ./tests/smoke/run_smoke.sh
+
+      - name: Unit tests
+        run: build/tests/unit/klash_unit_tests
+
+      - name: The UI loads
+        run: QT_QPA_PLATFORM=offscreen tools/ci/ui_check.sh build/tests/snapshot/klash_snapshot

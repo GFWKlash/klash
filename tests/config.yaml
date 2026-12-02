@@ -1,0 +1,26 @@
+mixed-port: 7892
+external-controller: 127.0.0.1:19090
+mode: rule
+log-level: info
+ipv6: false
+profile:
+  store-selected: true
+proxies:
+  - name: dummy-socks
+    type: socks5
+    server: 127.0.0.1
+    port: 18080
+  - name: dummy-hy2
+    type: hysteria2
+    server: 127.0.0.1
+    port: 36870
+    password: smoke-test
+proxy-groups:
+  - name: GLaDOS
+    type: select
+    proxies:
+      - DIRECT
+      - dummy-socks
+      - dummy-hy2
+rules:
+  - MATCH,GLaDOS

@@ -1,10 +1,13 @@
 #ifndef DESKTOP_PROXY_HELPER_H
 #define DESKTOP_PROXY_HELPER_H
 
-#include <SystemProxyHelper.h>
+#include "SystemProxyHelper.h"
 
-/* Abstract class for desktop system proxy helper */
-class DesktopProxyHelper : public SystemProxyHelper {
+/* Base class for desktop system proxy helpers */
+class DesktopProxyHelper : public SystemProxyHelper
+{
+public:
+    ~DesktopProxyHelper() override = default;
 };
 
 #endif
