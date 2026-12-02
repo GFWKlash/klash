@@ -13,7 +13,7 @@ target_link_libraries(klash_unit_tests
     Qt6::Test Qt6::Gui Qt6::Qml Qt6::Network Qt6::Concurrent
     ${CMAKE_SOURCE_DIR}/clash/clash.a pthread)
 if(APPLE)
-    target_link_libraries(klash_unit_tests "-framework CoreFoundation" "-framework Security")
+    target_link_libraries(klash_unit_tests "-framework CoreFoundation" "-framework Security" resolv)
 elseif(UNIX)
     target_link_libraries(klash_unit_tests resolv)
 endif()

@@ -103,9 +103,9 @@ endif()
 target_link_libraries(${PROJECT_NAME} ${CMAKE_SOURCE_DIR}/clash/clash.a pthread)
 
 if(APPLE)
-    # Required by the Go runtime archive on Darwin
+    # Required by the Go runtime archive on Darwin (resolv for res_9_n* in Go >= 1.25)
     target_link_libraries(${PROJECT_NAME}
-        "-framework CoreFoundation" "-framework Security" "-framework AppKit")
+        "-framework CoreFoundation" "-framework Security" "-framework AppKit" resolv)
 elseif(UNIX)
     # Required by the Go runtime archive on Linux
     target_link_libraries(${PROJECT_NAME} resolv)

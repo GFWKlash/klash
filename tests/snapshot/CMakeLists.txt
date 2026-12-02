@@ -58,7 +58,7 @@ if(APPLE)
         ${KLASH_SRC}/helpers/MacOSDock.mm
         cocoa_window.mm)
     target_link_libraries(klash_snapshot
-        "-framework CoreFoundation" "-framework Security" "-framework AppKit")
+        "-framework CoreFoundation" "-framework Security" "-framework AppKit" resolv)
 elseif(UNIX)
     target_link_libraries(klash_snapshot resolv)
 endif()
