@@ -59,3 +59,29 @@ jobs:
 
       - name: The UI loads
         run: QT_QPA_PLATFORM=offscreen tools/ci/ui_check.sh build/tests/snapshot/klash_snapshot
+
+  windows:
+    name: Windows build and tests
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      # windows-latest has python (not python3), and the MinGW toolchain the
+      # core needs is not among its preinstalled ones: the script brings Qt's
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # So that "python3" resolves, as the scripts here and in the core
+      # build say
+      - name: Alias python3
+        run: |
+          ln -sf "$(command -v python)" "$(dirname "$(command -v python)")/python3"
+          python3 --version
+
+      - name: Build and test
+        run: tools/ci/windows.sh

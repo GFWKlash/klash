@@ -143,7 +143,9 @@ build kcoreaddons    frameworks/kcoreaddons    v6.23.0
 build kconfig        frameworks/kconfig        v6.23.0
 build ki18n          frameworks/ki18n          v6.23.0
 build knotifications frameworks/knotifications v6.23.0
-if [ "$(uname -s)" != "Darwin" ]; then
+if [ "$(uname -s)" = "Linux" ]; then
+    # MauiKit requires it on X11 alone; there it is built without Wayland,
+    # which would want wayland-protocols and plasma-wayland-protocols
     build kwindowsystem frameworks/kwindowsystem v6.23.0 -DKWINDOWSYSTEM_WAYLAND=OFF
 fi
 
