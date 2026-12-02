@@ -2,9 +2,13 @@ name: Build
 
 on:
   push:
-    branches: [master, ux-design]
+    branches: [master]
   pull_request:
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   linux:
@@ -29,7 +33,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          brew install cmake ninja extra-cmake-modules qt
+          brew install cmake ninja extra-cmake-modules qt go
           ./tools/setup_macos_deps.sh "$HOME/.local/kde6"
 
       - name: Build the core archive
@@ -53,4 +57,4 @@ jobs:
         run: build/tests/unit/klash_unit_tests
 
       - name: The UI loads
-        run: tools/ci/ui_check.sh build/tests/snapshot/klash_snapshot
+        run: QT_QPA_PLATFORM=offscreen tools/ci/ui_check.sh build/tests/snapshot/klash_snapshot
