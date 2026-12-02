@@ -50,6 +50,14 @@ build() {
         echo ">>> cloning $name ($tag)"
         git clone --depth 1 --branch "$tag" "https://invent.kde.org/$repo.git" "$src"
     fi
+    if [ "$name" = "knotifications" ]; then
+        # knotifications v6.23.0 demands Linux's Canberra on WIN32 whenever
+        # SnoreToast is absent, even though audio notifications are optional
+        # in src/CMakeLists.txt. Drop the Windows fallback onto Canberra.
+        if grep -q "OR (WIN32 AND NOT WITH_SNORETOAST)" "$src/CMakeLists.txt"; then
+            sed -i.bak 's/ OR (WIN32 AND NOT WITH_SNORETOAST)//' "$src/CMakeLists.txt"
+        fi
+    fi
     if [ "$name" = "mauiman" ]; then
         # mauiman v4.0.2 uses QDBusInterface unconditionally but only links QtDBus on
         # non-Apple UNIX; patch the guards so macOS and Windows link QtDBus too.
