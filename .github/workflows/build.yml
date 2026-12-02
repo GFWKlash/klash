@@ -41,9 +41,10 @@ jobs:
         run: python3 build_clash.py
 
       - name: Configure
-        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-          -DCMAKE_PREFIX_PATH="$HOME/.local/kde6;$(brew --prefix)" \
-          -DKLASH_QML_IMPORT_DIR="$HOME/.local/kde6/lib/qml"
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$HOME/.local/kde6;$(brew --prefix)" \
+            -DKLASH_QML_IMPORT_DIR="$HOME/.local/kde6/lib/qml"
 
       - name: Build
         run: cmake --build build -j --target klash klash_unit_tests klash_snapshot
