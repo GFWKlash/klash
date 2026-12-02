@@ -41,16 +41,20 @@ QT_DIR="$QT_ROOT/$QT_VERSION/mingw_64"
 # aqt puts tools under Tools/<name>; find it whether or not it is there yet
 MINGW_DIR="$(ls -d "$QT_ROOT"/Tools/mingw*_64 2>/dev/null | head -1 || true)"
 if [ ! -d "$QT_DIR" ] || [ -z "$MINGW_DIR" ]; then
-    python3 -m venv "$HOME/.local/aqt-venv"
-    "$HOME/.local/aqt-venv/bin/pip" install -q aqtinstall
+    # A venv on Windows keeps its executables in Scripts/, with a suffix
+    if [ ! -x "$HOME/.local/aqt-venv/Scripts/aqt.exe" ]; then
+        python3 -m venv "$HOME/.local/aqt-venv"
+        "$HOME/.local/aqt-venv/Scripts/python.exe" -m pip install -q aqtinstall
+    fi
+    AQT="$HOME/.local/aqt-venv/Scripts/aqt.exe"
     # Printed for the log: the names the two installs below are given by
-    "$HOME/.local/aqt-venv/bin/aqt" list-qt windows desktop --arch "$QT_VERSION" || true
-    "$HOME/.local/aqt-venv/bin/aqt" list-tool windows desktop --toolvariant "$QT_VERSION" || true
+    "$AQT" list-qt windows desktop --arch "$QT_VERSION" || true
+    "$AQT" list-tool windows desktop --toolvariant "$QT_VERSION" || true
     if [ ! -d "$QT_DIR" ]; then
-        "$HOME/.local/aqt-venv/bin/aqt" install-qt windows desktop "$QT_VERSION" win64_mingw \
+        "$AQT" install-qt windows desktop "$QT_VERSION" win64_mingw \
             -m qtmultimedia qtshadertools -O "$QT_ROOT" >/dev/null
     fi
-    "$HOME/.local/aqt-venv/bin/aqt" install-tool windows desktop win64_mingw 1510 \
+    "$AQT" install-tool windows desktop win64_mingw 1510 \
         -O "$QT_ROOT" >/dev/null
     MINGW_DIR="$(ls -d "$QT_ROOT"/Tools/mingw*_64 2>/dev/null | head -1 || true)"
 fi

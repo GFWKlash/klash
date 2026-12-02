@@ -216,20 +216,23 @@ int main(int argc, char *argv[])
     QObject::connect(core, &KlashCore::modeChanged, modeMenu, updateModeActions);
     updateModeActions();
 
-    // System proxy toggle (ClashX semantics)
-    auto systemProxyAction = menu->addAction(QIcon::fromTheme("preferences-system-network"), i18n("System proxy"));
-    systemProxyAction->setCheckable(true);
-    systemProxyAction->setChecked(core->systemProxyActive());
-    QObject::connect(systemProxyAction, &QAction::triggered, core, [core]() {
-        if (core->systemProxyActive()) {
-            core->clearSystemProxy();
-        } else {
-            core->applySystemProxy();
-        }
-    });
-    QObject::connect(core, &KlashCore::systemProxyActiveChanged, systemProxyAction, [core, systemProxyAction]() {
+    // System proxy toggle (ClashX semantics). Only where there is one to
+    // set: elsewhere the item would do nothing when ticked
+    if (core->systemProxySupported()) {
+        auto systemProxyAction = menu->addAction(QIcon::fromTheme("preferences-system-network"), i18n("System proxy"));
+        systemProxyAction->setCheckable(true);
         systemProxyAction->setChecked(core->systemProxyActive());
-    });
+        QObject::connect(systemProxyAction, &QAction::triggered, core, [core]() {
+            if (core->systemProxyActive()) {
+                core->clearSystemProxy();
+            } else {
+                core->applySystemProxy();
+            }
+        });
+        QObject::connect(core, &KlashCore::systemProxyActiveChanged, systemProxyAction, [core, systemProxyAction]() {
+            systemProxyAction->setChecked(core->systemProxyActive());
+        });
+    }
 
     menu->addSeparator();
     menu->addAction(QIcon::fromTheme("application-exit"), i18n("Quit"), []() { qApp->quit(); });
