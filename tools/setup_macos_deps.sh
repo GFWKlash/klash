@@ -115,6 +115,16 @@ if block in text:
     note = "    // Window shadows: dropped, MauiKit registers no WindowShadow type here\n"
     base.write_text(text.replace(block, note))
     print(">>> BaseWindow.qml: WindowShadow Loader removed")
+
+# 1b. MAUIWindows forgets AbstractPlatform::darkModeEnabled() = 0 in v4.0.2
+win_h = root / 'src/platforms/windows/mauiwindows.h'
+if win_h.exists():
+    wtext = win_h.read_text()
+    if 'darkModeEnabled' not in wtext:
+        anchor = '    void notify(const QString &title, const QString &message, const QString &icon, const QString &imageUrl) override final;'
+        if anchor in wtext:
+            win_h.write_text(wtext.replace(anchor, anchor + '\n    bool darkModeEnabled() override final { return false; }'))
+            print(">>> mauiwindows.h: added missing darkModeEnabled() override")
 PYEOF
         fi
         python3 - "$src" <<'PYEOF'
