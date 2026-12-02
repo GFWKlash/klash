@@ -14,6 +14,8 @@ target_link_libraries(klash_unit_tests
     ${CMAKE_SOURCE_DIR}/clash/clash.a pthread)
 if(APPLE)
     target_link_libraries(klash_unit_tests "-framework CoreFoundation" "-framework Security" resolv)
+elseif(WIN32)
+    target_link_libraries(klash_unit_tests ws2_32 winmm ntdll iphlpapi crypt32 userenv)
 elseif(UNIX)
     target_link_libraries(klash_unit_tests resolv)
 endif()

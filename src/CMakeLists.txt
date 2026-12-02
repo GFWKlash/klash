@@ -106,6 +106,9 @@ if(APPLE)
     # Required by the Go runtime archive on Darwin (resolv for res_9_n* in Go >= 1.25)
     target_link_libraries(${PROJECT_NAME}
         "-framework CoreFoundation" "-framework Security" "-framework AppKit" resolv)
+elseif(WIN32)
+    # Required by the Go runtime and mihomo archive on Windows (MinGW)
+    target_link_libraries(${PROJECT_NAME} ws2_32 winmm ntdll iphlpapi crypt32 userenv)
 elseif(UNIX)
     # Required by the Go runtime archive on Linux
     target_link_libraries(${PROJECT_NAME} resolv)

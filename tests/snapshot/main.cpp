@@ -68,6 +68,7 @@
 
 #include <KLocalizedContext>
 #include <KLocalizedString>
+#include <mauiapp.h>
 
 #include "KlashApp.h"
 #include "KlashCore.h"
@@ -112,6 +113,12 @@ int main(int argc, char *argv[])
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
                            scratch + QStringLiteral("/settings"));
     }
+
+    // Touch MauiKit from C++ just as main.cpp does: on Windows PE/COFF,
+    // import libraries are only linked when a symbol is referenced, and
+    // libMauiKit4 must be loaded in the process for Maui.* QML types to
+    // register.
+    MauiApp::instance()->setIconName(QStringLiteral("qrc:/assets/logo.png"));
 
     const QString outputPath = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QStringLiteral("/tmp/klash_snapshot.png");
     const int startupMs = argc > 2 ? QString::fromLocal8Bit(argv[2]).toInt() : 3500;

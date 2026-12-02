@@ -83,6 +83,19 @@ gcc --version | head -1
 export Qt6_ROOT="$(winpath "$QT_DIR")"
 WIN_PREFIX="$(winpath "$PREFIX")"
 
+echo ">>> LibIntl (for KI18n)"
+# KI18n requires libintl on non-glibc platforms. Pull only gettext-runtime's
+# C headers/libs/DLLs from MSYS2 into PREFIX rather than putting MSYS2's
+# mingw64/bin on PATH (which would collide with Qt's MinGW 13.1.0).
+if [ ! -f "$PREFIX/include/libintl.h" ]; then
+    MSYS_ROOT="/c/msys64"
+    "$MSYS_ROOT/usr/bin/pacman.exe" -Sy --noconfirm --needed mingw-w64-x86_64-gettext-runtime >/dev/null
+    mkdir -p "$PREFIX/include" "$PREFIX/lib" "$PREFIX/bin"
+    cp "$MSYS_ROOT/mingw64/include/libintl.h" "$PREFIX/include/"
+    cp "$MSYS_ROOT/mingw64/lib/libintl.dll.a" "$PREFIX/lib/"
+    cp "$MSYS_ROOT/mingw64/bin"/libintl-*.dll "$MSYS_ROOT/mingw64/bin"/libiconv-*.dll "$PREFIX/bin/"
+fi
+
 echo ">>> ECM"
 if [ ! -f "$PREFIX/share/ECM/cmake/ECMConfig.cmake" ]; then
     mkdir -p "$PREFIX/src"
