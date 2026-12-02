@@ -136,14 +136,7 @@ cat "$UNIT_LOG"
 grep -q "0 failed" "$UNIT_LOG"
 
 echo ">>> the UI loads"
-if ! QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
-    "$ROOT/tools/ci/ui_check.sh" "$WORK/build/tests/snapshot/klash_snapshot.exe"; then
-    if command -v gdb >/dev/null 2>&1; then
-        echo ">>> crash backtrace"
-        QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
-            gdb -batch -ex run -ex "bt 30" --args \
-            "$WORK/build/tests/snapshot/klash_snapshot.exe" \
-            "$(winpath "$WORK/crash.png")" 6000 0 "" "" 1100 720 || true
-    fi
-    exit 1
-fi
+# Without a console window (piped CI), Qt on Windows sends qDebug/qWarning
+# to OutputDebugString instead of stderr unless told otherwise.
+QT_FORCE_STDERR_LOGGING=1 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
+    "$ROOT/tools/ci/ui_check.sh" "$WORK/build/tests/snapshot/klash_snapshot.exe"
