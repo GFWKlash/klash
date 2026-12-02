@@ -129,7 +129,11 @@ cmake --build "$WORK/build" -j "$(nproc)" --target klash klash_unit_tests klash_
 export PATH="$QT_DIR/bin:$PREFIX/bin:$MINGW_DIR/bin:$PATH"
 
 echo ">>> unit tests"
-"$WORK/build/tests/unit/klash_unit_tests.exe" -o -,txt
+UNIT_LOG="$WORK/unit-tests.txt"
+rm -f "$UNIT_LOG"
+QT_QPA_PLATFORM=offscreen "$WORK/build/tests/unit/klash_unit_tests.exe" -o "$(winpath "$UNIT_LOG"),txt"
+cat "$UNIT_LOG"
+grep -q "0 failed" "$UNIT_LOG"
 
 echo ">>> the UI loads"
 if ! QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \

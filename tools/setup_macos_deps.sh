@@ -71,6 +71,31 @@ build() {
             sed -i.bak2 's|\$<INSTALL_INTERFACE:${KDE_INSTALL_INCLUDEDIR}/MauiMan${MAUI_MAJOR_VERSION}>|$<INSTALL_INTERFACE:${KDE_INSTALL_INCLUDEDIR}>|' \
                 "$src/lib/src/CMakeLists.txt"
         fi
+        # mauiman v4.0.2 dereferences bus.interface() without checking for null,
+        # which crashes with SIGSEGV wherever no D-Bus session exists (Windows,
+        # headless environments).
+        python3 - "$src/lib/src/mauimanutils.cpp" <<'PYEOF'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+text = p.read_text()
+old = """    const auto registeredServices = bus.interface()->registeredServiceNames();
+
+    if (registeredServices.isValid())
+    {
+        m_serverRunning = registeredServices.value().contains(mauimanInterface);
+    }"""
+new = """    if (auto *iface = bus.interface())
+    {
+        const auto registeredServices = iface->registeredServiceNames();
+        if (registeredServices.isValid())
+        {
+            m_serverRunning = registeredServices.value().contains(mauimanInterface);
+        }
+    }"""
+if old in text:
+    p.write_text(text.replace(old, new))
+    print(">>> mauimanutils.cpp: guarded null bus.interface()")
+PYEOF
     fi
     # mauikit v4.0.2 fixes for upstream bugs:
     # 1. On Apple and Windows, private/BaseWindow.qml names Maui.WindowShadow
