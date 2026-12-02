@@ -22,6 +22,7 @@ check() # name page width height
     local log="$OUT/$1.log"
     if ! "$HARNESS" "$OUT/$1.png" 6000 "$2" "" "" "$3" "$4" > "$log" 2>&1; then
         echo "FAIL $1: the harness could not run"; failed=1
+        tail -n 30 "$log"
     fi
     if ! grep -q "snapshot saved" "$log"; then
         echo "FAIL $1: nothing was rendered"; failed=1
