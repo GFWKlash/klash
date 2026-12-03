@@ -153,8 +153,11 @@ cmake --build "$WORK/build" --target klash_deploy
 # does not load. (The shell itself keeps its own PATH, for grep and the
 # like: only the harness gets the bare one.)
 DEPLOY="$WORK/build/deploy/Klash"
+# The MinGW lives under Qt's root, as aqt lays it out: hiding the root
+# takes the toolchain with it, and the two are all there is to hide
+case "$MINGW_DIR" in "$QT_ROOT"/*) tops="$QT_ROOT $PREFIX" ;; *) tops="$QT_ROOT $PREFIX $MINGW_DIR" ;; esac
 hidden=""
-hide() { for dir in "$QT_ROOT" "$PREFIX" "$MINGW_DIR"; do mv "$dir" "$dir.hidden"; hidden="$hidden $dir"; done; }
+hide() { for dir in $tops; do mv "$dir" "$dir.hidden"; hidden="$hidden $dir"; done; }
 restore() { for dir in $hidden; do mv "$dir.hidden" "$dir"; done; hidden=""; }
 trap restore EXIT
 hide
