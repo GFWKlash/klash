@@ -108,8 +108,10 @@ jobs:
       # it. The script says through its output when the toolchain is
       # complete, and not before, so that a download that stopped
       # halfway is not kept for a whole one. The paths are those above.
+      # A cache that cannot be saved is no reason to fail the build.
       - name: Save the toolchain
         if: steps.build.outputs.toolchain == 'ready' && steps.toolchain.outputs.cache-hit != 'true' && !cancelled()
+        continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: |
