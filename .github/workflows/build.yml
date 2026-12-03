@@ -96,8 +96,8 @@ jobs:
             ~/.local/kde6
             ~/go/pkg/mod
             ~/AppData/Local/go-build
-          key: windows-toolchain-${{ runner.image }}-${{ hashFiles('tools/ci/windows.sh', 'tools/setup_macos_deps.sh', 'clash/go.mod') }}
-          restore-keys: windows-toolchain-${{ runner.image }}-
+          key: windows-toolchain-${{ runner.os }}-${{ hashFiles('tools/ci/windows.sh', 'tools/setup_macos_deps.sh', 'clash/go.mod') }}
+          restore-keys: windows-toolchain-${{ runner.os }}-
 
       - name: Build, test and package
         run: tools/ci/windows.sh

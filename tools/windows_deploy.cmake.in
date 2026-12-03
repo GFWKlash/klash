@@ -91,7 +91,6 @@ execute_process(COMMAND "${WINDEPLOYQT}" "${folder}/Klash.exe"
                         "--qmldir=${scan}"
                         "--qmlimport=${QT_QML_DIR}" "--qmlimport=${KDE_DIR}/lib/qml"
                         --release --compiler-runtime --no-opengl-sw --no-system-d3d-compiler
-                        --no-translations
                 RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
 if(NOT result EQUAL 0)
     message(FATAL_ERROR "windeployqt failed (${result}):\n${output}")

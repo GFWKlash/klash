@@ -177,8 +177,10 @@ if(WIN32 AND KLASH_QML_IMPORT_DIR)
     # of the ordinary build. The KDE frameworks and MauiKit are deployed
     # from wherever they were installed, which is what KLASH_QML_IMPORT_DIR
     # is under.
+    # Qt6_DIR is <Qt>/lib/cmake/Qt6: three up is the Qt the deployer and
+    # the qml directory are under
     get_filename_component(KLASH_DEPLOY_KDE_DIR "${KLASH_QML_IMPORT_DIR}/../.." ABSOLUTE)
-    get_filename_component(KLASH_DEPLOY_QT_DIR "${Qt6_DIR}/.." ABSOLUTE)
+    get_filename_component(KLASH_DEPLOY_QT_DIR "${Qt6_DIR}/../../.." ABSOLUTE)
     configure_file(${CMAKE_SOURCE_DIR}/tools/windows_deploy.cmake.in "${CMAKE_BINARY_DIR}/klash_deploy.cmake" @ONLY)
     add_custom_target(klash_deploy
         COMMAND ${CMAKE_COMMAND}
@@ -188,7 +190,7 @@ if(WIN32 AND KLASH_QML_IMPORT_DIR)
             "-DWINDEPLOYQT=$<TARGET_FILE:Qt6::windeployqt>"
             "-DKDE_DIR=${KLASH_DEPLOY_KDE_DIR}"
             "-DQT_DIR=${KLASH_DEPLOY_QT_DIR}"
-            "-DQT_QML_DIR=${Qt6Qml_DIR}/../../qml"
+            "-DQT_QML_DIR=${KLASH_DEPLOY_QT_DIR}/qml"
             "-DSEARCH_DIRS=${KLASH_DEPLOY_KDE_DIR}/bin;${KLASH_DEPLOY_KDE_DIR}/lib/plugins/kf6"
             "-DOBJDUMP=${CMAKE_OBJDUMP}"
             "-DSYSTEM32=$ENV{SystemRoot}/System32"
