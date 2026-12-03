@@ -178,11 +178,28 @@ WINDOWS_DIR="$(env | grep -i '^systemroot=' | cut -d= -f2- || true)"
 SYSTEM32_WIN="$(cygpath -w "$WINDOWS_DIR/System32")"
 WINDOWS_WIN="$(cygpath -w "$WINDOWS_DIR")"
 HARNESS_WIN="$(cygpath -m "$DEPLOY/klash_snapshot.exe")"
+KLASH_WIN="$(cygpath -m "$DEPLOY/Klash.exe")"
+rc=0
 
-# The harness, started with the system's PATH alone. cygpath gives the
-# Windows forms, which a Windows process reads. Nothing else is handed
-# on: no import path, as Klash.exe gets none either, so the QML modules
-# are found through the folder's qt.conf, or not at all.
+# Klash.exe itself, with the system's PATH alone: it tells its version
+# once the core is up, which is before it looks at its command line, so
+# this starts the Go core in the very copy that goes into the zip,
+# stripped as that is. Offscreen, a build machine having no desktop, and
+# with its data in a directory of the run's. A GUI application without
+# a console shows its version in a message box, unless told not to.
+if version="$(KLASH_DATA_DIR="$WORK/klash-smoke-data" QT_COMMAND_LINE_PARSER_NO_GUI_MESSAGE_BOXES=1 \
+                    /usr/bin/env PATH="$SYSTEM32_WIN;$WINDOWS_WIN" "$KLASH_WIN" --version 2>&1)"; then
+    echo "Klash.exe in the folder starts: $(echo "$version" | head -n 3)"
+else
+    echo "Klash.exe in the folder does not start:"
+    echo "$version" | tail -n 20
+    rc=1
+fi
+
+# Then the harness, started the same way. cygpath gives the Windows
+# forms, which a Windows process reads. Nothing else is handed on: no
+# import path, as Klash.exe gets none either, so the QML modules are
+# found through the folder's qt.conf, or not at all.
 WRAPPER="$WORK/isolated-harness.sh"
 cat > "$WRAPPER" <<EOF
 #!/usr/bin/env bash
@@ -195,7 +212,6 @@ export QT_FORCE_STDERR_LOGGING=1 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=soft
 PACKAGE_OUT="$WORK/klash-ui-check-package"
 if OUT="$PACKAGE_OUT" "$ROOT/tools/ci/ui_check.sh" "$WRAPPER"; then
     echo "the package runs on its own"
-    rc=0
 else
     echo "the package does not run on its own"
     rc=1
@@ -207,7 +223,7 @@ trap - EXIT
 # harness say anything it did not say in the build tree. Paths,
 # addresses and numbers are left out of the comparison, as they differ
 # between the two runs by themselves.
-distinct() { cat "$1"/*.log | sed -E 's/[0-9]+/N/g; s#file:/+[^ "]*#<path>#g; s#(^|[^A-Za-z])[A-Za-z]:[\\/][^ "]*#\1<path>#g' | sort -u; }
+distinct() { cat "$1"/*.log | sed -E 's/0x[0-9a-fA-F]+/<address>/g; s/[0-9]+/N/g; s#file:/+[^ "]*#<path>#g; s#(^|[^A-Za-z])[A-Za-z]:[\\/][^ "]*#\1<path>#g' | sort -u; }
 distinct "$WORK/klash-ui-check" > "$WORK/log-lines-build-tree"
 distinct "$PACKAGE_OUT" > "$WORK/log-lines-package"
 new_lines="$(comm -13 "$WORK/log-lines-build-tree" "$WORK/log-lines-package")"
