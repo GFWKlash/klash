@@ -80,6 +80,10 @@ file(COPY "${APP}" DESTINATION "${folder}")
 #    bring the mobile UI's modules along. The KDE and MauiKit modules are
 #    named among the imports of those files, and it only needs to be able
 #    to look into them to follow those on.
+#    Of the platform plugins it brings qwindows alone, which is all Klash
+#    asks for. The offscreen one is asked for as well: it is what the
+#    package is checked with, there being no desktop to show a window on
+#    a build machine.
 set(scan "${OUTPUT_DIR}/qml-scan")
 file(REMOVE_RECURSE "${scan}")
 file(MAKE_DIRECTORY "${scan}")
@@ -90,6 +94,7 @@ endforeach()
 execute_process(COMMAND "${WINDEPLOYQT}" "${folder}/Klash.exe"
                         "--qmldir=${scan}"
                         "--qmlimport=${QT_QML_DIR}" "--qmlimport=${KDE_DIR}/lib/qml"
+                        --include-plugins qoffscreen
                         --release --compiler-runtime --no-opengl-sw --no-system-d3d-compiler
                 RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
 if(NOT result EQUAL 0)
@@ -313,3 +318,8 @@ message(STATUS "  ${brought_n} libraries brought in from outside Qt's deployer: 
 message(STATUS "  ${system_n} left to the system: ${system}")
 message(STATUS "  ${catalogs_n} translation catalogs of the frameworks and MauiKit under data/locale")
 message(STATUS "  zip: ${zip}")
+
+# What the folder holds at its top, for the log
+file(GLOB top RELATIVE "${folder}" "${folder}/*")
+list(SORT top)
+message(STATUS "  in the folder: ${top}")
