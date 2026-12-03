@@ -181,6 +181,10 @@ if(WIN32 AND KLASH_QML_IMPORT_DIR)
     # the qml directory are under
     get_filename_component(KLASH_DEPLOY_KDE_DIR "${KLASH_QML_IMPORT_DIR}/../.." ABSOLUTE)
     get_filename_component(KLASH_DEPLOY_QT_DIR "${Qt6_DIR}/../../.." ABSOLUTE)
+    # The toolchain's own directory, for the runtime libraries of what it
+    # built: Qt's deployer brings the common ones, but Kirigami, built with
+    # OpenMP, also needs libgomp
+    get_filename_component(KLASH_DEPLOY_TOOLCHAIN_DIR "${CMAKE_OBJDUMP}" DIRECTORY)
     configure_file(${CMAKE_SOURCE_DIR}/tools/windows_deploy.cmake.in "${CMAKE_BINARY_DIR}/klash_deploy.cmake" @ONLY)
     add_custom_target(klash_deploy
         COMMAND ${CMAKE_COMMAND}
@@ -191,7 +195,7 @@ if(WIN32 AND KLASH_QML_IMPORT_DIR)
             "-DKDE_DIR=${KLASH_DEPLOY_KDE_DIR}"
             "-DQT_DIR=${KLASH_DEPLOY_QT_DIR}"
             "-DQT_QML_DIR=${KLASH_DEPLOY_QT_DIR}/qml"
-            "-DSEARCH_DIRS=${KLASH_DEPLOY_KDE_DIR}/bin;${KLASH_DEPLOY_KDE_DIR}/lib/plugins/kf6"
+            "-DSEARCH_DIRS=${KLASH_DEPLOY_KDE_DIR}/bin;${KLASH_DEPLOY_KDE_DIR}/lib/plugins/kf6;${KLASH_DEPLOY_TOOLCHAIN_DIR}"
             "-DOBJDUMP=${CMAKE_OBJDUMP}"
             "-DSYSTEM32=$ENV{SystemRoot}/System32"
             "-DVERSION=${PROJECT_VERSION}" "-DARCH=${CMAKE_SYSTEM_PROCESSOR}"
