@@ -67,9 +67,11 @@ else()
         # console, so qWarning goes nowhere unless one is asked for
         enable_language(RC)
         string(REPLACE "." "," KLASH_VERSION_COMMA "${PROJECT_VERSION}")
+        # Named in full in the resource script: it is compiled from the
+        # build tree, and the icon is not under that
+        set(KLASH_ICO "${CMAKE_CURRENT_SOURCE_DIR}/assets/klash.ico")
         configure_file(windows/klash.rc.in "${CMAKE_CURRENT_BINARY_DIR}/klash.rc" @ONLY)
         target_sources(${PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/klash.rc")
-        set(KLASH_ICO "${CMAKE_CURRENT_SOURCE_DIR}/assets/klash.ico")
     endif()
 endif()
 
