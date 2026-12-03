@@ -151,12 +151,13 @@ cmake --build "$WORK/build" --target klash_deploy
 
 # That the folder runs on its own: with Qt, the KDE frameworks and the
 # MinGW it was built with all renamed out of the way, so that nothing of
-# them can be found by the build machine's paths. The harness is put into
-# the folder, next to Klash.exe, and started with a PATH that has none of
-# them either, to load the UI from what the folder holds: a DLL left out
-# keeps it from starting, a QML module left out shows up as a page that
-# does not load. (The shell itself keeps its own PATH, for grep and the
-# like: only the harness gets the bare one.)
+# them can be found by the build machine's paths. Klash.exe is started
+# first, for its version; then the harness is put into the folder, next
+# to it, and started with a PATH that has none of them either, to load
+# the UI from what the folder holds: a DLL left out keeps it from
+# starting, a QML module left out shows up as a page that does not
+# load. (The shell itself keeps its own PATH, for grep and the like:
+# only those two get the bare one.)
 DEPLOY="$WORK/build/deploy/Klash"
 # The MinGW lives under Qt's root, as aqt lays it out: hiding the root
 # takes the toolchain with it, and the two are all there is to hide
@@ -219,11 +220,23 @@ fi
 restore
 trap - EXIT
 
+# What the pages loading cannot show either, Klash having the system
+# draw its window: whether data/ is where the frameworks find their
+# data, their translations included. MauiKit looks the configuration of
+# its window controls up under the same generic data location, and logs
+# what it found: nothing, where the folder put that wrong.
+if grep -q 'CSD QML SOURCXE QUrl("")' "$PACKAGE_OUT"/*.log; then
+    echo "the frameworks find no data in the folder: the window controls' configuration, looked up as the translations are, was not found"
+    rc=1
+fi
+
 # What the pages loading does not show: whether the folder made the
 # harness say anything it did not say in the build tree. Paths,
 # addresses and numbers are left out of the comparison, as they differ
-# between the two runs by themselves.
-distinct() { cat "$1"/*.log | sed -E 's/0x[0-9a-fA-F]+/<address>/g; s/[0-9]+/N/g; s#file:/+[^ "]*#<path>#g; s#(^|[^A-Za-z])[A-Za-z]:[\\/][^ "]*#\1<path>#g' | sort -u; }
+# between the two runs by themselves; and so is the window controls' line
+# above, which differs only in that the folder has what the build tree
+# lacks.
+distinct() { cat "$1"/*.log | sed -E '/CSD QML SOURCXE/d; s/0x[0-9a-fA-F]+/<address>/g; s/[0-9]+/N/g; s#file:/+[^ "]*#<path>#g; s#(^|[^A-Za-z])[A-Za-z]:[\\/][^ "]*#\1<path>#g' | sort -u; }
 distinct "$WORK/klash-ui-check" > "$WORK/log-lines-build-tree"
 distinct "$PACKAGE_OUT" > "$WORK/log-lines-package"
 new_lines="$(comm -13 "$WORK/log-lines-build-tree" "$WORK/log-lines-package")"
