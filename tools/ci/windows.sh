@@ -159,10 +159,16 @@ restore() { for dir in $hidden; do mv "$dir.hidden" "$dir"; done; hidden=""; }
 trap restore EXIT
 hide
 cp "$WORK/build/tests/snapshot/klash_snapshot.exe" "$DEPLOY/"
+# The harness, started with the system's PATH alone. cygpath gives the
+# Windows forms, which a Windows process reads; the shell keeps its own
 WRAPPER="$WORK/isolated-harness.sh"
+SYSTEM32_WIN="$(cygpath -w "$SystemRoot/System32")"
+WINDOWS_WIN="$(cygpath -w "$SystemRoot")"
+HARNESS_WIN="$(cygpath -m "$DEPLOY/klash_snapshot.exe")"
 cat > "$WRAPPER" <<EOF
-exec /usr/bin/env PATH="\$(cygpath -w "$SystemRoot/System32;\$SystemRoot")" "\$(cygpath -m "$DEPLOY/klash_snapshot.exe")" "\$@"
+exec /usr/bin/env PATH="$SYSTEM32_WIN;$WINDOWS_WIN" "$HARNESS_WIN" "\$@"
 EOF
+chmod +x "$WRAPPER"
 export QT_FORCE_STDERR_LOGGING=1 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
 export QML_IMPORT_PATH="$(winpath "$DEPLOY/qml")"
 if "$ROOT/tools/ci/ui_check.sh" "$WRAPPER"; then
