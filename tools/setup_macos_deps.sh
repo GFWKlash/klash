@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the KF6 + MauiKit frameworks klash needs from source (macOS/Linux).
+# Build the KF6 + MauiKit frameworks klash needs from source (macOS/Linux/Windows).
 # Homebrew only ships Qt6 + ECM; the KDE frameworks must be built by hand.
 #
 # Usage: tools/setup_macos_deps.sh [PREFIX]
@@ -7,6 +7,8 @@
 #
 # KF frameworks are pinned to v6.23.0 to match the installed
 # extra-cmake-modules 6.23.0 (knotifications master requires ECM >= 6.32).
+#
+# On Windows it is run by tools/ci/windows.sh, which sets CC, CXX and Qt6_ROOT.
 set -euo pipefail
 
 PREFIX="${1:-$HOME/Builds/installs/kde6}"
