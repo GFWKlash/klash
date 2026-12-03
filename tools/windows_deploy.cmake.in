@@ -232,10 +232,13 @@ while(TRUE)
     foreach(name IN LISTS names)
         locate("${name}" path)
         if(path STREQUAL "")
-            # Not ours to bring: Windows provides it, if it is in System32.
-            # It is not looked for on PATH, where the compiler's directory
-            # would answer for the MinGW runtime
-            if(EXISTS "${system32}/${name}")
+            # Not ours to bring: Windows provides it. Either a library of
+            # the system's, or an API set: a name the loader resolves
+            # inside the system's own libraries, which is why no file of
+            # that name exists to be found. Neither is looked for on
+            # PATH, where the compiler's directory would answer for the
+            # MinGW runtime
+            if(EXISTS "${system32}/${name}" OR name MATCHES "^(api|ext)-ms-win-")
                 list(APPEND system "${name}")
             else()
                 message(FATAL_ERROR "${current} needs ${name}, which is nowhere: not in the folder, not in ${QT_DIR}/bin, not in ${SEARCH_DIRS}, not in ${system32}")
