@@ -139,7 +139,7 @@ echo ">>> the UI loads"
 # Without a console window (piped CI), Qt on Windows sends qDebug/qWarning
 # to OutputDebugString instead of stderr unless told otherwise.
 QT_FORCE_STDERR_LOGGING=1 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
-    "$ROOT/tools/ci/ui_check.sh" "$WORK/build/tests/snapshot/klash_snapshot.exe"
+    OUT="$WORK/klash-ui-check" "$ROOT/tools/ci/ui_check.sh" "$WORK/build/tests/snapshot/klash_snapshot.exe"
 
 echo ">>> the package"
 cmake --build "$WORK/build" --target klash_deploy
@@ -158,30 +158,56 @@ DEPLOY="$WORK/build/deploy/Klash"
 case "$MINGW_DIR" in "$QT_ROOT"/*) tops="$QT_ROOT $PREFIX" ;; *) tops="$QT_ROOT $PREFIX $MINGW_DIR" ;; esac
 hidden=""
 hide() { for dir in $tops; do mv "$dir" "$dir.hidden"; hidden="$hidden $dir"; done; }
-restore() { for dir in $hidden; do mv "$dir.hidden" "$dir"; done; hidden=""; }
+# And the harness out of the folder again, whatever comes of the run
+restore() { rm -f "$DEPLOY/klash_snapshot.exe"; for dir in $hidden; do mv "$dir.hidden" "$dir"; done; hidden=""; }
 trap restore EXIT
 hide
 cp "$WORK/build/tests/snapshot/klash_snapshot.exe" "$DEPLOY/"
-# The harness, started with the system's PATH alone. cygpath gives the
-# Windows forms, which a Windows process reads; the shell keeps its own
-WRAPPER="$WORK/isolated-harness.sh"
-SYSTEM32_WIN="$(cygpath -w "$SystemRoot/System32")"
-WINDOWS_WIN="$(cygpath -w "$SystemRoot")"
+
+# The Windows directory, the one thing the harness is given a path to.
+# Windows matches the names of its variables without regard to case, and
+# the shell does not: it has this one under a case other than the one
+# Windows writes it as. So the name is matched without regard to case.
+WINDOWS_DIR="$(env | grep -i '^systemroot=' | cut -d= -f2- || true)"
+[ -n "$WINDOWS_DIR" ] || { echo "SystemRoot is not in the environment:"; env | grep -i 'systemroot\|windir'; exit 1; }
+SYSTEM32_WIN="$(cygpath -w "$WINDOWS_DIR/System32")"
+WINDOWS_WIN="$(cygpath -w "$WINDOWS_DIR")"
 HARNESS_WIN="$(cygpath -m "$DEPLOY/klash_snapshot.exe")"
+
+# The harness, started with the system's PATH alone. cygpath gives the
+# Windows forms, which a Windows process reads. Nothing else is handed
+# on: no import path, as Klash.exe gets none either, so the QML modules
+# are found through the folder's qt.conf, or not at all.
+WRAPPER="$WORK/isolated-harness.sh"
 cat > "$WRAPPER" <<EOF
-exec /usr/bin/env PATH="$SYSTEM32_WIN;$WINDOWS_WIN" "$HARNESS_WIN" "\$@"
+#!/usr/bin/env bash
+PATH="$SYSTEM32_WIN;$WINDOWS_WIN" exec "$HARNESS_WIN" "\$@"
 EOF
 chmod +x "$WRAPPER"
 export QT_FORCE_STDERR_LOGGING=1 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
-export QML_IMPORT_PATH="$(winpath "$DEPLOY/qml")"
-if "$ROOT/tools/ci/ui_check.sh" "$WRAPPER"; then
+
+# The logs of this run go next to the build tree's, to compare the two
+PACKAGE_OUT="$WORK/klash-ui-check-package"
+if OUT="$PACKAGE_OUT" "$ROOT/tools/ci/ui_check.sh" "$WRAPPER"; then
     echo "the package runs on its own"
     rc=0
 else
     echo "the package does not run on its own"
     rc=1
 fi
-rm -f "$DEPLOY/klash_snapshot.exe"
 restore
 trap - EXIT
+
+# What the pages loading does not show: whether the folder made the
+# harness say anything it did not say in the build tree. Paths,
+# addresses and numbers are left out of the comparison, as they differ
+# between the two runs by themselves.
+distinct() { cat "$1"/*.log | sed -E 's/[0-9]+/N/g; s#file:/+[^ "]*#<path>#g; s#(^|[^A-Za-z])[A-Za-z]:[\\/][^ "]*#\1<path>#g' | sort -u; }
+distinct "$WORK/klash-ui-check" > "$WORK/log-lines-build-tree"
+distinct "$PACKAGE_OUT" > "$WORK/log-lines-package"
+new_lines="$(comm -13 "$WORK/log-lines-build-tree" "$WORK/log-lines-package")"
+if [ -n "$new_lines" ]; then
+    echo "logged with the package, and not in the build tree:"
+    echo "$new_lines" | head -n 60
+fi
 exit $rc
