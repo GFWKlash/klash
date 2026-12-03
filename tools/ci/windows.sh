@@ -140,3 +140,39 @@ echo ">>> the UI loads"
 # to OutputDebugString instead of stderr unless told otherwise.
 QT_FORCE_STDERR_LOGGING=1 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
     "$ROOT/tools/ci/ui_check.sh" "$WORK/build/tests/snapshot/klash_snapshot.exe"
+
+echo ">>> the package"
+cmake --build "$WORK/build" --target klash_deploy
+
+# That the folder runs on its own: with Qt, the KDE frameworks and the
+# MinGW it was built with all renamed out of the way, so that nothing of
+# them can be found by the build machine's paths. The harness is put into
+# the folder, next to Klash.exe, and started with a PATH that has none of
+# them either, to load the UI from what the folder holds: a DLL left out
+# keeps it from starting, a QML module left out shows up as a page that
+# does not load. (The shell itself keeps its own PATH, for grep and the
+# like: only the harness gets the bare one.)
+DEPLOY="$WORK/build/deploy/Klash"
+hidden=""
+hide() { for dir in "$QT_ROOT" "$PREFIX" "$MINGW_DIR"; do mv "$dir" "$dir.hidden"; hidden="$hidden $dir"; done; }
+restore() { for dir in $hidden; do mv "$dir.hidden" "$dir"; done; hidden=""; }
+trap restore EXIT
+hide
+cp "$WORK/build/tests/snapshot/klash_snapshot.exe" "$DEPLOY/"
+WRAPPER="$WORK/isolated-harness.sh"
+cat > "$WRAPPER" <<EOF
+exec /usr/bin/env PATH="\$(cygpath -w "$SystemRoot/System32;\$SystemRoot")" "\$(cygpath -m "$DEPLOY/klash_snapshot.exe")" "\$@"
+EOF
+export QT_FORCE_STDERR_LOGGING=1 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
+export QML_IMPORT_PATH="$(winpath "$DEPLOY/qml")"
+if "$ROOT/tools/ci/ui_check.sh" "$WRAPPER"; then
+    echo "the package runs on its own"
+    rc=0
+else
+    echo "the package does not run on its own"
+    rc=1
+fi
+rm -f "$DEPLOY/klash_snapshot.exe"
+restore
+trap - EXIT
+exit $rc

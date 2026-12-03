@@ -19,6 +19,10 @@
 #include "MacOSReopen.h"
 #endif
 
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
+
 #ifdef Q_OS_ANDROID
 #include <QGuiApplication>
 #include <mauiandroid.h>
@@ -43,6 +47,15 @@
 
 int main(int argc, char *argv[])
 {
+#ifdef Q_OS_WIN
+    // Klash.exe is built without a console of its own, so double-clicking
+    // it opens none. Started from a terminal, though, this is what makes
+    // the warnings show up there, as they do on the other systems
+    if (AttachConsole(ATTACH_PARENT_PROCESS)) {
+        freopen("CONOUT$", "w", stderr);
+    }
+#endif
+
 #ifdef Q_OS_ANDROID
     QGuiApplication app(argc, argv);
     // TODO(M8): runtime permissions handling with the Qt6 Android APIs

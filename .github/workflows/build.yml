@@ -83,5 +83,28 @@ jobs:
           ln -sf "$(command -v python)" "$(dirname "$(command -v python)")/python3"
           python3 --version
 
-      - name: Build and test
+      # Go, Qt, MinGW and the frameworks built from source: a quarter of
+      # an hour to make, and the same every time the scripts that make
+      # them are unchanged. The key has those scripts' hash, so a change
+      # to any of them builds afresh.
+      - name: Cache the toolchain
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/go1.24.0
+            ~/.local/qt
+            ~/.local/kde6
+            ~/go/pkg/mod
+            ~/AppData/Local/go-build
+          key: windows-toolchain-${{ runner.image }}-${{ hashFiles('tools/ci/windows.sh', 'tools/setup_macos_deps.sh', 'clash/go.mod') }}
+          restore-keys: windows-toolchain-${{ runner.image }}-
+
+      - name: Build, test and package
         run: tools/ci/windows.sh
+
+      - name: The package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Klash-Windows-x64
+          path: ${{ runner.temp }}/klash-ci/build/deploy/*.zip
+          if-no-files-found: error
