@@ -87,8 +87,9 @@ jobs:
       # an hour to make, and the same every time the scripts that make
       # them are unchanged. The key has those scripts' hash, so a change
       # to any of them builds afresh.
-      - name: Cache the toolchain
-        uses: actions/cache@v4
+      - name: Restore the toolchain
+        id: toolchain
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.local/go1.24.0
@@ -98,6 +99,26 @@ jobs:
             ~/AppData/Local/go-build
           key: windows-toolchain-${{ runner.os }}-${{ hashFiles('tools/ci/windows.sh', 'tools/setup_macos_deps.sh', 'clash/go.mod') }}
           restore-keys: windows-toolchain-${{ runner.os }}-
+
+      - name: Build, test and package
+        id: build
+        run: tools/ci/windows.sh
+
+      # Once made, kept whatever came of the check on the package after
+      # it. The script says through its output when the toolchain is
+      # complete, and not before, so that a download that stopped
+      # halfway is not kept for a whole one. The paths are those above.
+      - name: Save the toolchain
+        if: steps.build.outputs.toolchain == 'ready' && steps.toolchain.outputs.cache-hit != 'true' && !cancelled()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.local/go1.24.0
+            ~/.local/qt
+            ~/.local/kde6
+            ~/go/pkg/mod
+            ~/AppData/Local/go-build
+          key: ${{ steps.toolchain.outputs.cache-primary-key }}
 
       - name: Build, test and package
         run: tools/ci/windows.sh

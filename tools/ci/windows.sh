@@ -116,6 +116,11 @@ fi
 echo ">>> KDE frameworks and MauiKit"
 "$ROOT/tools/setup_macos_deps.sh" "$WIN_PREFIX"
 
+# The toolchain is complete: whatever fails from now on, it is not worth
+# making it again over. Under GitHub Actions the workflow is told so
+# here, and keeps it whatever comes of the rest.
+[ -z "${GITHUB_OUTPUT:-}" ] || echo "toolchain=ready" >> "$GITHUB_OUTPUT"
+
 echo ">>> core archive"
 (cd "$ROOT/clash" && python3 build_clash.py)
 
