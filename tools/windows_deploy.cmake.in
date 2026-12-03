@@ -100,7 +100,15 @@ file(REMOVE_RECURSE "${scan}")
 # 3. What the KDE frameworks and MauiKit add: their libraries, which go
 #    next to the executable; their QML modules, which join Qt's under qml/
 #    where the engine looks for them once qt.conf says so; the plugins
-#    KF loads by name; and the data MauiKit reads
+#    KF loads by name; and their data, the frameworks' translations
+#    among it, which they look up through QStandardPaths' generic data
+#    location.
+#    Qt resolves that on Windows under the application's directory and
+#    under its data/ subdirectory (after the user's and the system's
+#    own), so the data root of the prefix goes to data/, keeping each
+#    file where it is relative to it. The prefix has two such roots:
+#    the frameworks install under bin/data (where ECM puts DATAROOTDIR
+#    on Windows), MauiKit under share.
 file(GLOB kde_libs RELATIVE "${KDE_DIR}/bin" "${KDE_DIR}/bin/*.dll")
 foreach(lib IN LISTS kde_libs)
     file(COPY "${KDE_DIR}/bin/${lib}" DESTINATION "${folder}")
@@ -109,11 +117,19 @@ file(COPY "${KDE_DIR}/lib/qml/org" DESTINATION "${folder}/qml")
 if(EXISTS "${KDE_DIR}/lib/plugins/kf6")
     file(COPY "${KDE_DIR}/lib/plugins/kf6" DESTINATION "${folder}/plugins")
 endif()
-foreach(data org.mauikit.controls locale)
-    if(EXISTS "${KDE_DIR}/share/${data}")
-        file(COPY "${KDE_DIR}/share/${data}" DESTINATION "${folder}/share")
-    endif()
+set(data_copied "")
+foreach(root "${KDE_DIR}/bin/data" "${KDE_DIR}/share")
+    foreach(data org.mauikit.controls locale)
+        if(EXISTS "${root}/${data}")
+            file(COPY "${root}/${data}" DESTINATION "${folder}/data")
+            list(APPEND data_copied "${data}")
+        endif()
+    endforeach()
 endforeach()
+list(REMOVE_DUPLICATES data_copied)
+if(NOT "locale" IN_LIST data_copied)
+    message(FATAL_ERROR "there is no locale/ under ${KDE_DIR}/bin/data nor ${KDE_DIR}/share: the package would have the frameworks untranslated")
+endif()
 
 # qt.conf: with the Qt libraries next to the executable Qt would take its
 # own prefix for the folder, and look for plugins and QML under it in the
@@ -288,9 +304,12 @@ endforeach()
 file(GLOB_RECURSE all_files RELATIVE "${folder}" "${folder}/*")
 list(LENGTH brought brought_n)
 list(LENGTH system system_n)
+file(GLOB_RECURSE catalogs "${folder}/data/locale/*/*.mo" "${folder}/data/locale/*/*.qm")
+list(LENGTH catalogs catalogs_n)
 file(SIZE "${zip}" zip_bytes)
 math(EXPR zip_mb "${zip_bytes} / 1048576")
 message(STATUS "Klash for Windows: ${folder}, ${count} entries in the zip, ${zip_mb} MB")
 message(STATUS "  ${brought_n} libraries brought in from outside Qt's deployer: ${brought}")
 message(STATUS "  ${system_n} left to the system: ${system}")
+message(STATUS "  ${catalogs_n} translation catalogs of the frameworks and MauiKit under data/locale")
 message(STATUS "  zip: ${zip}")
