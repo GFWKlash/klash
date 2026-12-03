@@ -11,6 +11,7 @@
 #   QT_QML_DIR  Qt's QML modules
 #   SEARCH_DIRS where to look for libraries referred to by name only
 #   OBJDUMP     reads the import table of a PE file
+#   STRIP       takes the debug information out of the copy of the executable
 #   SYSTEM32    the system's own libraries, which are left to the system
 #   VERSION ARCH for the zip's name
 #
@@ -70,10 +71,26 @@ function(is_pe file out)
     endif()
 endfunction()
 
-# 1. The folder, made afresh
+# 1. The folder, made afresh. The copy of the executable is stripped: as
+#    built it carries the core's debug information, the GNU linker taking
+#    the DWARF sections along out of the Go archive, where they are of use
+#    on the machine it was built on and to no one else. They are two
+#    thirds of its size. The executable as built is left as it is.
 file(REMOVE_RECURSE "${folder}")
 file(MAKE_DIRECTORY "${folder}")
 file(COPY "${APP}" DESTINATION "${folder}")
+if(NOT STRIP)
+    message(FATAL_ERROR "no strip given: pass -DSTRIP=<the toolchain's strip>")
+endif()
+file(SIZE "${APP}" built_bytes)
+execute_process(COMMAND "${STRIP}" "${folder}/Klash.exe"
+                RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "strip failed (${result}):\n${output}")
+endif()
+file(SIZE "${folder}/Klash.exe" exe_bytes)
+math(EXPR built_mb "${built_bytes} / 1048576")
+math(EXPR exe_mb "${exe_bytes} / 1048576")
 
 # 2. The Qt parts. windeployqt finds the QML imports from source files, so
 #    it gets the app's QML on its own: with the rest of the tree it would
@@ -314,6 +331,7 @@ list(LENGTH catalogs catalogs_n)
 file(SIZE "${zip}" zip_bytes)
 math(EXPR zip_mb "${zip_bytes} / 1048576")
 message(STATUS "Klash for Windows: ${folder}, ${count} entries in the zip, ${zip_mb} MB")
+message(STATUS "  Klash.exe: ${exe_mb} MB, from ${built_mb} MB as built")
 message(STATUS "  ${brought_n} libraries brought in from outside Qt's deployer: ${brought}")
 message(STATUS "  ${system_n} left to the system: ${system}")
 message(STATUS "  ${catalogs_n} translation catalogs of the frameworks and MauiKit under data/locale")

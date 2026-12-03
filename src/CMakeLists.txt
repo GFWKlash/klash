@@ -197,6 +197,9 @@ if(WIN32 AND KLASH_QML_IMPORT_DIR)
             "-DQT_QML_DIR=${KLASH_DEPLOY_QT_DIR}/qml"
             "-DSEARCH_DIRS=${KLASH_DEPLOY_KDE_DIR}/bin;${KLASH_DEPLOY_KDE_DIR}/lib/plugins/kf6;${KLASH_DEPLOY_TOOLCHAIN_DIR}"
             "-DOBJDUMP=${CMAKE_OBJDUMP}"
+            # Strips the copy of the executable that goes into the folder
+            # of the debug information the core brings along
+            "-DSTRIP=${CMAKE_STRIP}"
             "-DSYSTEM32=$ENV{SystemRoot}/System32"
             "-DVERSION=${PROJECT_VERSION}" "-DARCH=${CMAKE_SYSTEM_PROCESSOR}"
             -P "${CMAKE_BINARY_DIR}/klash_deploy.cmake"
