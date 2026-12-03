@@ -45,14 +45,27 @@
 
 #define KLASH_URI "org.maui.klash"
 
+#ifdef Q_OS_WIN
+// Klash.exe is built without a console of its own, so double-clicking it
+// opens none. Started from a terminal, this attaches the terminal's, and
+// the warnings show up there as they do on the other systems; --version and
+// --help are written there too. A stream the caller sent to a file or a
+// pipe is left where it was sent.
+static void writeToConsole(FILE *stream, DWORD which)
+{
+    const DWORD type = GetFileType(GetStdHandle(which));
+    if (type != FILE_TYPE_DISK && type != FILE_TYPE_PIPE) {
+        freopen("CONOUT$", "w", stream);
+    }
+}
+#endif
+
 int main(int argc, char *argv[])
 {
 #ifdef Q_OS_WIN
-    // Klash.exe is built without a console of its own, so double-clicking
-    // it opens none. Started from a terminal, though, this is what makes
-    // the warnings show up there, as they do on the other systems
     if (AttachConsole(ATTACH_PARENT_PROCESS)) {
-        freopen("CONOUT$", "w", stderr);
+        writeToConsole(stdout, STD_OUTPUT_HANDLE);
+        writeToConsole(stderr, STD_ERROR_HANDLE);
     }
 #endif
 
