@@ -215,8 +215,8 @@ Maui.Page
             {
                 title: i18n("Application")
 
-                // Where there is no system proxy to set (Android, iOS,
-                // Windows), the switch would say "Applied" and do nothing
+                // Where there is no system proxy to set (Android, iOS),
+                // the switch would say "Applied" and do nothing
                 SettingRow
                 {
                     visible: Klash.KlashCore.systemProxySupported

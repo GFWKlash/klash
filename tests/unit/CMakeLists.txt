@@ -15,7 +15,8 @@ target_link_libraries(klash_unit_tests
 if(APPLE)
     target_link_libraries(klash_unit_tests "-framework CoreFoundation" "-framework Security" resolv)
 elseif(WIN32)
-    target_link_libraries(klash_unit_tests ws2_32 winmm ntdll iphlpapi crypt32 userenv)
+    target_link_libraries(klash_unit_tests ws2_32 winmm ntdll iphlpapi crypt32 userenv
+        ${KLASH_SYSTEM_PROXY_LIBRARIES})
 elseif(UNIX)
     target_link_libraries(klash_unit_tests resolv)
 endif()

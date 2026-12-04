@@ -125,8 +125,10 @@ if(APPLE)
     target_link_libraries(${PROJECT_NAME}
         "-framework CoreFoundation" "-framework Security" "-framework AppKit" resolv)
 elseif(WIN32)
-    # Required by the Go runtime and mihomo archive on Windows (MinGW)
-    target_link_libraries(${PROJECT_NAME} ws2_32 winmm ntdll iphlpapi crypt32 userenv)
+    # Required by the Go runtime and mihomo archive on Windows (MinGW), and
+    # by the system proxy helper
+    target_link_libraries(${PROJECT_NAME} ws2_32 winmm ntdll iphlpapi crypt32 userenv
+        ${KLASH_SYSTEM_PROXY_LIBRARIES})
 elseif(UNIX)
     # Required by the Go runtime archive on Linux
     target_link_libraries(${PROJECT_NAME} resolv)
