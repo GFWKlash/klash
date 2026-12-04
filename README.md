@@ -12,7 +12,7 @@ with a plain Qt Quick Controls UI.
 | Linux, macOS | Local mixed proxy, optional system proxy | Working |
 | Android | System VPN (`VpnService` + TUN) | Working, verified on the emulator |
 | iOS | Network Extension (packet tunnel) | Builds; needs signing to run on a device |
-| Windows | — | Not supported yet |
+| Windows | Local mixed proxy, optional system proxy | Built and packaged by CI; not tried by hand on a desktop |
 
 ## Architecture
 
