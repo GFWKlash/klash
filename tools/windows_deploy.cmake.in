@@ -101,6 +101,10 @@ math(EXPR exe_mb "${exe_bytes} / 1048576")
 #    asks for. The offscreen one is asked for as well: it is what the
 #    package is checked with, there being no desktop to show a window on
 #    a build machine.
+#    The software OpenGL comes along: on a machine whose graphics driver
+#    gives it neither D3D11 nor a working OpenGL, it is Quick's one way
+#    to still draw. The system D3D shader compiler is left out: Windows
+#    8.1 and up carry d3dcompiler_47.dll in System32.
 set(scan "${OUTPUT_DIR}/qml-scan")
 file(REMOVE_RECURSE "${scan}")
 file(MAKE_DIRECTORY "${scan}")
@@ -112,7 +116,7 @@ execute_process(COMMAND "${WINDEPLOYQT}" "${folder}/Klash.exe"
                         "--qmldir=${scan}"
                         "--qmlimport=${QT_QML_DIR}" "--qmlimport=${KDE_DIR}/lib/qml"
                         --include-plugins qoffscreen
-                        --release --compiler-runtime --no-opengl-sw --no-system-d3d-compiler
+                        --release --compiler-runtime --no-system-d3d-compiler
                 RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
 if(NOT result EQUAL 0)
     message(FATAL_ERROR "windeployqt failed (${result}):\n${output}")
@@ -216,11 +220,12 @@ function(name_in list name out)
 endfunction()
 
 # Finds a library by the name an import table gives it: in the folder, or
-# else where it may be installed
+# else where it may be installed. The folder's listing is kept in step
+# with the copies made below rather than globbed afresh for every import,
+# which would be thousands of globs.
 function(locate name out)
     set(${out} "" PARENT_SCOPE)
-    file(GLOB present "${folder}/*.dll")
-    foreach(cand IN LISTS present)
+    foreach(cand IN LISTS folder_dlls)
         get_filename_component(cand_name "${cand}" NAME)
         name_in(cand_name "${name}" hit)
         if(hit)
@@ -246,6 +251,7 @@ endfunction()
 # Everything there is to look at: the executable, then whatever comes to
 # lie next to it and under it
 file(GLOB_RECURSE pe_files "${folder}/*.exe" "${folder}/*.dll")
+file(GLOB folder_dlls "${folder}/*.dll")
 set(queue "${pe_files}")
 set(looked "")
 set(brought "")
@@ -285,6 +291,7 @@ while(TRUE)
             get_filename_component(path_name "${path}" NAME)
             file(COPY "${path}" DESTINATION "${folder}")
             list(APPEND queue "${folder}/${path_name}")
+            list(APPEND folder_dlls "${folder}/${path_name}")
             list(APPEND brought "${path_name}")
         endif()
     endforeach()
@@ -297,7 +304,7 @@ if(NOT EXISTS "${folder}/libstdc++-6.dll" OR NOT EXISTS "${folder}/libgcc_s_seh-
     message(FATAL_ERROR "the MinGW runtime is not in the folder: Qt's deployer was to bring libstdc++-6.dll and libgcc_s_seh-1.dll")
 endif()
 
-# 6. The zip, with the folder as its one top-level entry. It is named
+# 5. The zip, with the folder as its one top-level entry. It is named
 #    relative to OUTPUT_DIR, which is the working directory: an absolute
 #    path would be kept in the entries as a climb back up the tree
 set(zip "${OUTPUT_DIR}/Klash-${VERSION}-Windows-${ARCH}.zip")
@@ -317,13 +324,15 @@ string(REPLACE "\r" "" entries "${entries}")
 string(REPLACE "\n" ";" entries "${entries}")
 set(count 0)
 foreach(entry IN LISTS entries)
-    if(NOT entry STREQUAL "" AND NOT entry MATCHES "^Klash/")
+    if(entry STREQUAL "")
+        continue()
+    endif()
+    if(NOT entry MATCHES "^Klash/")
         message(FATAL_ERROR "in the zip, outside Klash/: ${entry}")
     endif()
     math(EXPR count "${count}+1")
 endforeach()
 
-file(GLOB_RECURSE all_files RELATIVE "${folder}" "${folder}/*")
 list(LENGTH brought brought_n)
 list(LENGTH system system_n)
 file(GLOB_RECURSE catalogs "${folder}/data/locale/*/*.mo" "${folder}/data/locale/*/*.qm")
