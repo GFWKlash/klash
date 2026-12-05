@@ -83,22 +83,34 @@ jobs:
           ln -sf "$(command -v python)" "$(dirname "$(command -v python)")/python3"
           python3 --version
 
+      # The Go directory the script lays down is named after the version
+      # the core's go.mod asks for: its toolchain line if it has one, else
+      # its go line. The cached paths have to follow it.
+      - name: The Go version the core asks for
+        id: go
+        run: |
+          version="$(awk '/^toolchain /{print $2; exit}' clash/go.mod)"
+          [ -n "$version" ] || version="go$(awk '/^go /{print $2; exit}' clash/go.mod)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       # Go, Qt, MinGW and the frameworks built from source: a quarter of
       # an hour to make, and the same every time the scripts that make
       # them are unchanged. The key has those scripts' hash, so a change
-      # to any of them builds afresh.
+      # to any of them builds afresh. There is no fallback key: an older
+      # toolchain would keep the frameworks' builds from before the
+      # scripts changed, and their build skips what is already installed,
+      # so the patches in the scripts would silently not be applied again.
       - name: Restore the toolchain
         id: toolchain
         uses: actions/cache/restore@v4
         with:
           path: |
-            ~/.local/go1.24.0
+            ~/.local/go${{ steps.go.outputs.version }}
             ~/.local/qt
             ~/.local/kde6
             ~/go/pkg/mod
             ~/AppData/Local/go-build
           key: windows-toolchain-${{ runner.os }}-${{ hashFiles('tools/ci/windows.sh', 'tools/setup_macos_deps.sh', 'clash/go.mod') }}
-          restore-keys: windows-toolchain-${{ runner.os }}-
 
       - name: Build, test and package
         id: build
@@ -115,15 +127,12 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: |
-            ~/.local/go1.24.0
+            ~/.local/go${{ steps.go.outputs.version }}
             ~/.local/qt
             ~/.local/kde6
             ~/go/pkg/mod
             ~/AppData/Local/go-build
           key: ${{ steps.toolchain.outputs.cache-primary-key }}
-
-      - name: Build, test and package
-        run: tools/ci/windows.sh
 
       - name: The package
         uses: actions/upload-artifact@v4
