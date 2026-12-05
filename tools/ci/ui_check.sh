@@ -35,6 +35,7 @@ check() # name page width height
     fi
     if ! grep -q "snapshot saved" "$log"; then
         echo "FAIL $1: nothing was rendered"; failed=1
+        tail -n 30 "$log"
     fi
     if grep -qE "$KLASH_QML" "$log"; then
         echo "FAIL $1: QML errors in Klash's files:"; failed=1

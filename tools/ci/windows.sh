@@ -38,6 +38,15 @@ GOROOT="$HOME/.local/$GO_VERSION"
 if [ ! -x "$GOROOT/bin/go.exe" ]; then
     mkdir -p "$HOME/.local"
     curl -fsSL "https://go.dev/dl/${GO_VERSION}.windows-amd64.zip" -o "$HOME/.local/go.zip"
+    # The checksum the download site publishes for this archive, matched
+    # against what came in: a truncated or tampered one is not to become
+    # the toolchain the cache keeps for the runs after it
+    want="$(curl -fsSL "https://go.dev/dl/?mode=json&include=all" \
+        | python3 -c 'import json,sys; found=[f for r in json.load(sys.stdin) for f in r["files"] if f["filename"]==sys.argv[1]]; print(found[0]["sha256"] if found else "")' \
+        "${GO_VERSION}.windows-amd64.zip")"
+    [ -n "$want" ] || { echo "the download site publishes no checksum for ${GO_VERSION}.windows-amd64.zip"; exit 1; }
+    echo "$want  $HOME/.local/go.zip" | sha256sum -c - >/dev/null \
+        || { echo "the Go archive does not match its published checksum"; rm -f "$HOME/.local/go.zip"; exit 1; }
     unzip -q -o "$HOME/.local/go.zip" -d "$HOME/.local"
     mv "$HOME/.local/go" "$GOROOT"
     rm "$HOME/.local/go.zip"
@@ -55,7 +64,9 @@ if [ ! -d "$QT_DIR" ] || [ -z "$MINGW_DIR" ]; then
     # A venv on Windows keeps its executables in Scripts/, with a suffix
     if [ ! -x "$HOME/.local/aqt-venv/Scripts/aqt.exe" ]; then
         python3 -m venv "$HOME/.local/aqt-venv"
-        "$HOME/.local/aqt-venv/Scripts/python.exe" -m pip install -q aqtinstall
+        # Pinned: the version the Qt repository layouts this script names
+        # were tried with
+        "$HOME/.local/aqt-venv/Scripts/python.exe" -m pip install -q "aqtinstall==3.3.0"
     fi
     AQT="$HOME/.local/aqt-venv/Scripts/aqt.exe"
     if [ ! -d "$QT_DIR" ]; then
@@ -136,9 +147,22 @@ export PATH="$QT_DIR/bin:$PREFIX/bin:$MINGW_DIR/bin:$PATH"
 echo ">>> unit tests"
 UNIT_LOG="$WORK/unit-tests.txt"
 rm -f "$UNIT_LOG"
-QT_QPA_PLATFORM=offscreen "$WORK/build/tests/unit/klash_unit_tests.exe" -o "$(winpath "$UNIT_LOG"),txt"
+# A harness that cannot load a library does not fail, it hangs: the
+# loader puts up a dialog and waits (the check of the package below says
+# more). Where the timeout command exists, the run gets a few minutes,
+# and whatever came of it is said with its log.
+runner=""
+if command -v timeout >/dev/null 2>&1; then
+    runner="timeout 300"
+fi
+if ! $runner env QT_QPA_PLATFORM=offscreen \
+        "$WORK/build/tests/unit/klash_unit_tests.exe" -o "$(winpath "$UNIT_LOG"),txt"; then
+    echo "the unit tests did not run to an end:"
+    cat "$UNIT_LOG" 2>/dev/null || echo "(nothing was logged)"
+    exit 1
+fi
 cat "$UNIT_LOG"
-grep -q "0 failed" "$UNIT_LOG"
+grep -q "0 failed" "$UNIT_LOG" || { echo "the unit tests failed"; exit 1; }
 
 echo ">>> the UI loads"
 # Without a console window (piped CI), Qt on Windows sends qDebug/qWarning
