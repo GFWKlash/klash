@@ -59,24 +59,30 @@ static void writeToConsole(FILE *stream, DWORD which)
     }
 }
 
-// From a terminal, Ctrl+C and the closing of the terminal reach this
-// process as console events, and the handling they get by default ends
-// the process at once: the core stops halfway, and the system proxy is
-// left pointing at a port that is about to have no listener. The events
-// become an ordinary quit instead, which stops the core and puts the
-// proxy back. The record the proxy helper keeps makes even a hard end of
-// the process recoverable at the next start.
+// From a terminal, the closing of the terminal, a Ctrl+C and the logoff
+// and shutdown of the system reach this process as console events. The
+// close, the logoff and the shutdown end the process when the handler
+// returns, and the handling they get by default ends it at once: the core
+// stops halfway, and the system proxy is left pointing at a port that is
+// about to have no listener. They become an ordinary quit instead, which
+// stops the core and puts the proxy back, and most of the few seconds the
+// system allows the handler is given to the quit. A Ctrl+C the console
+// hands to every process attached to it, so it arrives even when another
+// command of the terminal is the one being interrupted: the app lives in
+// the tray, where its end is asked for, and is left alone. The record the
+// proxy helper keeps makes even a hard end of the process recoverable at
+// the next start.
 static BOOL WINAPI handleConsoleCtrl(DWORD type)
 {
+    if (type == CTRL_C_EVENT || type == CTRL_BREAK_EVENT) {
+        return QCoreApplication::instance() ? TRUE : FALSE;
+    }
     if (QCoreApplication *app = QCoreApplication::instance()) {
         QMetaObject::invokeMethod(app, "quit", Qt::QueuedConnection);
-        // For the closing of the terminal the process ends when this
-        // returns: the quit is given most of the few seconds the system
-        // allows for it, the core and the proxy usually being done well
-        // within
-        if (type == CTRL_CLOSE_EVENT) {
-            Sleep(4000);
-        }
+        // The process ends when this returns: the quit is given most of
+        // the few seconds the system allows for it, the core and the
+        // proxy usually being done well within
+        Sleep(4000);
         return TRUE;
     }
     return FALSE; // Before the app exists, the default ends the process
