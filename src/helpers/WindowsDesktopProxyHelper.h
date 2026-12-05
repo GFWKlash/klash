@@ -16,7 +16,9 @@
  * again; neither is touched. All protocols are sent to the mixed port.
  *
  * What the settings were before is read back first, and put back when the
- * proxy is switched off.
+ * proxy is switched off. They are kept in Klash's own settings as well:
+ * a run that starts after a crashed one finds nothing of Klash's in its
+ * process, and puts back from there what the crashed one changed.
  */
 class WinDesktopProxyHelper : public DesktopProxyHelper
 {

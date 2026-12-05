@@ -7,6 +7,7 @@
 #include "WindowsDesktopProxyHelper.h"
 
 #include <QDebug>
+#include <QSettings>
 
 #include <qt_windows.h>
 #include <wininet.h>
@@ -15,11 +16,22 @@ namespace
 {
 // What is left out of the proxy: this machine, and the private networks,
 // which are reached directly whatever the rules would do with them.
-// <local> is Windows' own token for the names that have no dot in them.
+// <local> is Windows' own token for the names that have no dot in them;
+// ::1 is the loopback of the other family, and 169.254.* is what a
+// machine gives itself when no network answers.
 const wchar_t *const BYPASS =
-        L"localhost;127.*;10.*;172.16.*;172.17.*;172.18.*;172.19.*;172.20.*;172.21.*;172.22.*;"
+        L"localhost;127.*;::1;10.*;172.16.*;172.17.*;172.18.*;172.19.*;172.20.*;172.21.*;172.22.*;"
         L"172.23.*;172.24.*;172.25.*;172.26.*;172.27.*;172.28.*;172.29.*;172.30.*;172.31.*;"
-        L"192.168.*;<local>";
+        L"192.168.*;169.254.*;<local>";
+
+// What was there before Klash's proxy went on, kept in Klash's own
+// settings so that a run after a crash, which finds nothing of Klash's
+// in its process, can put it back as it was. The flags are the one to
+// look for; with them go the server and the bypass.
+const QLatin1String SAVED_FLAGS("systemproxy/leftoverFlags");
+const QLatin1String SAVED_SERVER("systemproxy/leftoverServer");
+const QLatin1String SAVED_BYPASS("systemproxy/leftoverBypass");
+const QLatin1String SAVED_GROUP("systemproxy");
 
 // The settings of the LAN connection, as WinINet keeps them
 struct LanProxy
@@ -140,6 +152,14 @@ bool WinDesktopProxyHelper::startSystemProxy(int port)
         m_savedServer = previous.server;
         m_savedBypass = previous.bypass;
         m_saved = true;
+        // Beyond this run as well: the next one is to put them back even
+        // if this one dies with the proxy on. At once, a crash right
+        // after this not being to lose the record.
+        QSettings settings;
+        settings.setValue(SAVED_FLAGS, m_savedFlags);
+        settings.setValue(SAVED_SERVER, m_savedServer);
+        settings.setValue(SAVED_BYPASS, m_savedBypass);
+        settings.sync();
     }
 
     // A proxy server for every protocol, and no automatic detection nor
@@ -153,12 +173,33 @@ bool WinDesktopProxyHelper::startSystemProxy(int port)
 bool WinDesktopProxyHelper::stopSystemProxy()
 {
     if (m_saved) {
-        m_saved = false;
-        return setLan(m_savedFlags, wideChars(m_savedServer), wideChars(m_savedBypass));
+        const bool ok = setLan(m_savedFlags, wideChars(m_savedServer), wideChars(m_savedBypass));
+        if (ok) {
+            m_saved = false;
+            // The record is of use no longer: nothing of Klash's is on
+            QSettings settings;
+            settings.remove(SAVED_GROUP);
+        }
+        return ok;
     }
-    // Nothing of Klash's is pending, so this is a proxy a session that
-    // died left on: switched off, and the rest left as it is, as it may
-    // be the user's own
+    // Nothing of Klash's is pending in this process, so this is a proxy a
+    // session that died left on. What was there before it went on is in
+    // Klash's settings, and is put back as it was; the record goes, a
+    // failure of the putting back keeping it for the next attempt.
+    QSettings settings;
+    const QVariant flags = settings.value(SAVED_FLAGS);
+    if (flags.isValid()) {
+        const QString server = settings.value(SAVED_SERVER).toString();
+        const QString bypass = settings.value(SAVED_BYPASS).toString();
+        const bool ok = setLan(flags.toUInt(), wideChars(server), wideChars(bypass));
+        if (ok) {
+            settings.remove(SAVED_GROUP);
+        }
+        return ok;
+    }
+    // Nothing of Klash's is pending, and there is no record either: a
+    // proxy left by a session older than the record is. Switched off, and
+    // the rest left as it is, as it may be the user's own
     return setLan(PROXY_TYPE_DIRECT, nullptr, nullptr);
 }
 
