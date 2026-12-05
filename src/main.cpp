@@ -77,6 +77,15 @@ int main(int argc, char *argv[])
 #endif
 
     app.setOrganizationName("Maui");
+    // The identity is settled before anything reads or writes settings:
+    // the core is initialised below, and its constructor reads the
+    // preferences and undoes a proxy a crashed session left on, so
+    // QSettings has to have its final scope by then. Without this, the
+    // reads at startup land in the empty name's scope and see none of
+    // what was written once the name was set. KAboutData sets the same
+    // two values again later, from the about data.
+    app.setOrganizationDomain(KLASH_URI);
+    app.setApplicationName("klash");
     const QIcon logo(":/assets/logo.png");
 #ifndef Q_OS_MACOS
     // On macOS the app bundle's icon is the app's (docs/UX.md §2.6): set,
