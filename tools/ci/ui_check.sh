@@ -17,10 +17,19 @@ mkdir -p "$OUT"
 KLASH_QML='^qrc:/(main\.qml|views/|components/)'
 failed=0
 
+# A harness that cannot load a library does not fail, it hangs: on Windows
+# the loader puts up a dialog and waits, and the job sits until its own
+# limit. Where the timeout command exists (the macOS runner has none) each
+# page gets a few minutes, which a slow machine is still far within.
+runner=""
+if command -v timeout >/dev/null 2>&1; then
+    runner="timeout 300"
+fi
+
 check() # name page width height
 {
     local log="$OUT/$1.log"
-    if ! "$HARNESS" "$OUT/$1.png" 6000 "$2" "" "" "$3" "$4" > "$log" 2>&1; then
+    if ! $runner "$HARNESS" "$OUT/$1.png" 6000 "$2" "" "" "$3" "$4" > "$log" 2>&1; then
         echo "FAIL $1: the harness could not run"; failed=1
         tail -n 30 "$log"
     fi

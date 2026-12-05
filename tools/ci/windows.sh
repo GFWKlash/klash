@@ -188,8 +188,16 @@ rc=0
 # stripped as that is. Offscreen, a build machine having no desktop, and
 # with its data in a directory of the run's. A GUI application without
 # a console shows its version in a message box, unless told not to.
-if version="$(KLASH_DATA_DIR="$WORK/klash-smoke-data" QT_COMMAND_LINE_PARSER_NO_GUI_MESSAGE_BOXES=1 \
-                    /usr/bin/env PATH="$SYSTEM32_WIN;$WINDOWS_WIN" "$KLASH_WIN" --version 2>&1)"; then
+# timeout ends a run that hangs instead (a missing DLL shows the loader's
+# dialog and waits): the job would sit until its own limit otherwise.
+# The version number the app is built with is to be in what it printed:
+# an exit alone proves little, the core having been started before the
+# command line was looked at.
+KLASH_VERSION="$(sed -n 's/^set(KLASH_VERSION \(.*\))$/\1/p' "$ROOT/CMakeLists.txt")"
+if [ -n "$KLASH_VERSION" ] \
+        && version="$(KLASH_DATA_DIR="$WORK/klash-smoke-data" QT_COMMAND_LINE_PARSER_NO_GUI_MESSAGE_BOXES=1 \
+                    /usr/bin/env PATH="$SYSTEM32_WIN;$WINDOWS_WIN" /usr/bin/timeout 120 "$KLASH_WIN" --version 2>&1)" \
+        && echo "$version" | grep -qF "$KLASH_VERSION"; then
     echo "Klash.exe in the folder starts: $(echo "$version" | head -n 3)"
 else
     echo "Klash.exe in the folder does not start:"
