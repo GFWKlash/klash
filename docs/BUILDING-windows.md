@@ -62,6 +62,9 @@ cmake --build build -j --target klash klash_unit_tests klash_snapshot
 cmake --build build --target klash_deploy
 ```
 
+（这一步要用到 CMake 3.21 才有的 `file(SIZE)`；更老的 CMake 会被脚本
+开头的一句话挡下。）
+
 得到 `build/deploy/Klash/`，以及把它整个压成的
 `build/deploy/Klash-<版本>-Windows-AMD64.zip`。解压到哪里都能跑，依赖都在
 文件夹里：

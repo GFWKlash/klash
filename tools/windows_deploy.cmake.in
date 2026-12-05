@@ -23,6 +23,14 @@
 # folder, next to the executable, which is the one place Windows looks
 # for it.
 
+# file(SIZE), which this reads the executable and the zip with, came in
+# CMake 3.21, and the project's own minimum is lower: said here, where a
+# plain sentence can carry it, rather than met deep in the deploy as an
+# unknown subcommand
+if(CMAKE_VERSION VERSION_LESS 3.21)
+    message(FATAL_ERROR "klash_deploy needs CMake 3.21 or newer: it uses file(SIZE)")
+endif()
+
 set(folder "${OUTPUT_DIR}/Klash")
 # Windows' own libraries, which every Windows has and the folder need not
 # carry. Named by the caller, and failing that looked up by the names the
