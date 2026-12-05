@@ -58,6 +58,29 @@ static void writeToConsole(FILE *stream, DWORD which)
         freopen("CONOUT$", "w", stream);
     }
 }
+
+// From a terminal, Ctrl+C and the closing of the terminal reach this
+// process as console events, and the handling they get by default ends
+// the process at once: the core stops halfway, and the system proxy is
+// left pointing at a port that is about to have no listener. The events
+// become an ordinary quit instead, which stops the core and puts the
+// proxy back. The record the proxy helper keeps makes even a hard end of
+// the process recoverable at the next start.
+static BOOL WINAPI handleConsoleCtrl(DWORD type)
+{
+    if (QCoreApplication *app = QCoreApplication::instance()) {
+        QMetaObject::invokeMethod(app, "quit", Qt::QueuedConnection);
+        // For the closing of the terminal the process ends when this
+        // returns: the quit is given most of the few seconds the system
+        // allows for it, the core and the proxy usually being done well
+        // within
+        if (type == CTRL_CLOSE_EVENT) {
+            Sleep(4000);
+        }
+        return TRUE;
+    }
+    return FALSE; // Before the app exists, the default ends the process
+}
 #endif
 
 int main(int argc, char *argv[])
@@ -67,6 +90,7 @@ int main(int argc, char *argv[])
         writeToConsole(stdout, STD_OUTPUT_HANDLE);
         writeToConsole(stderr, STD_ERROR_HANDLE);
     }
+    SetConsoleCtrlHandler(handleConsoleCtrl, TRUE);
 #endif
 
 #ifdef Q_OS_ANDROID
