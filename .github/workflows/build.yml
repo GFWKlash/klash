@@ -59,3 +59,84 @@ jobs:
 
       - name: The UI loads
         run: QT_QPA_PLATFORM=offscreen tools/ci/ui_check.sh build/tests/snapshot/klash_snapshot
+
+  windows:
+    name: Windows build and tests
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      # windows-latest has python (not python3), and the MinGW toolchain the
+      # core needs is not among its preinstalled ones: the script brings Qt's
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # So that "python3" resolves, as the scripts here and in the core
+      # build say
+      - name: Alias python3
+        run: |
+          ln -sf "$(command -v python)" "$(dirname "$(command -v python)")/python3"
+          python3 --version
+
+      # The Go directory the script lays down is named after the version
+      # the core's go.mod asks for: its toolchain line if it has one, else
+      # its go line. The cached paths have to follow it.
+      - name: The Go version the core asks for
+        id: go
+        run: |
+          version="$(awk '/^toolchain /{print $2; exit}' clash/go.mod)"
+          [ -n "$version" ] || version="go$(awk '/^go /{print $2; exit}' clash/go.mod)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # Go, Qt, MinGW and the frameworks built from source: a quarter of
+      # an hour to make, and the same every time the scripts that make
+      # them are unchanged. The key has those scripts' hash, so a change
+      # to any of them builds afresh. There is no fallback key: an older
+      # toolchain would keep the frameworks' builds from before the
+      # scripts changed, and their build skips what is already installed,
+      # so the patches in the scripts would silently not be applied again.
+      - name: Restore the toolchain
+        id: toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.local/${{ steps.go.outputs.version }}
+            ~/.local/qt
+            ~/.local/kde6
+            ~/go/pkg/mod
+            ~/AppData/Local/go-build
+          key: windows-toolchain-${{ runner.os }}-${{ hashFiles('tools/ci/windows.sh', 'tools/setup_macos_deps.sh', 'clash/go.mod') }}
+
+      - name: Build, test and package
+        id: build
+        run: tools/ci/windows.sh
+
+      # Once made, kept whatever came of the check on the package after
+      # it. The script says through its output when the toolchain is
+      # complete, and not before, so that a download that stopped
+      # halfway is not kept for a whole one. The paths are those above.
+      # A cache that cannot be saved is no reason to fail the build.
+      - name: Save the toolchain
+        if: steps.build.outputs.toolchain == 'ready' && steps.toolchain.outputs.cache-hit != 'true' && !cancelled()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.local/${{ steps.go.outputs.version }}
+            ~/.local/qt
+            ~/.local/kde6
+            ~/go/pkg/mod
+            ~/AppData/Local/go-build
+          key: ${{ steps.toolchain.outputs.cache-primary-key }}
+
+      - name: The package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Klash-Windows-x64
+          path: ${{ runner.temp }}/klash-ci/build/deploy/*.zip
+          if-no-files-found: error

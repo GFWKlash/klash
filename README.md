@@ -12,7 +12,7 @@ with a plain Qt Quick Controls UI.
 | Linux, macOS | Local mixed proxy, optional system proxy | Working |
 | Android | System VPN (`VpnService` + TUN) | Working, verified on the emulator |
 | iOS | Network Extension (packet tunnel) | Builds; needs signing to run on a device |
-| Windows | — | Not supported yet |
+| Windows | Local mixed proxy, optional system proxy | Built and packaged by CI; not tried by hand on a desktop |
 
 ## Architecture
 
@@ -35,6 +35,10 @@ Requirements: CMake ≥ 3.20, Qt ≥ 6.5, KF6 (CoreAddons, I18n), ECM, MauiKit 4
 
 On macOS, `tools/setup_macos_deps.sh` builds the KDE dependencies Homebrew does not ship;
 see [docs/BUILDING-macos.md](docs/BUILDING-macos.md).
+
+On Windows the whole toolchain is MinGW, as MSVC cannot link the core: from Git Bash,
+`tools/ci/windows.sh` sets it up, builds, tests and packages; see
+[docs/BUILDING-windows.md](docs/BUILDING-windows.md).
 
 ```bash
 cd clash && python3 build_clash.py && cd ..   # builds clash/clash.a

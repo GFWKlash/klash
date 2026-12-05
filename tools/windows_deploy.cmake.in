@@ -1,0 +1,360 @@
+# Makes a folder of Klash.exe that runs on other Windows machines: with
+# everything it needs inside, zipped next to it. The klash_deploy target
+# runs this (src/CMakeLists.txt) and gives it:
+#
+#   APP         the executable as built, left where it is
+#   OUTPUT_DIR  where the folder and the zip go
+#   SOURCE_QML  the app's QML files and directories: what it imports
+#   WINDEPLOYQT Qt's deployer, for the Qt parts
+#   KDE_DIR     where the KDE frameworks and MauiKit were installed
+#   QT_DIR      Qt's own prefix
+#   QT_QML_DIR  Qt's QML modules
+#   SEARCH_DIRS where to look for libraries referred to by name only
+#   OBJDUMP     reads the import table of a PE file
+#   STRIP       takes the debug information out of the copy of the executable
+#   SYSTEM32    the system's own libraries, which are left to the system
+#   VERSION ARCH for the zip's name
+#
+# windeployqt brings the Qt libraries, plugins and QML modules. The KDE
+# and MauiKit libraries, QML modules and data are not its to know about:
+# those are copied here. Then every executable and library in the folder
+# has its import table read, and whatever it still needs from outside is
+# brought in: a library the system does not provide has to be in the
+# folder, next to the executable, which is the one place Windows looks
+# for it.
+
+# file(SIZE), which this reads the executable and the zip with, came in
+# CMake 3.21, and the project's own minimum is lower: said here, where a
+# plain sentence can carry it, rather than met deep in the deploy as an
+# unknown subcommand
+if(CMAKE_VERSION VERSION_LESS 3.21)
+    message(FATAL_ERROR "klash_deploy needs CMake 3.21 or newer: it uses file(SIZE)")
+endif()
+
+set(folder "${OUTPUT_DIR}/Klash")
+# Windows' own libraries, which every Windows has and the folder need not
+# carry. Named by the caller, and failing that looked up by the names the
+# system goes by: the environment's case is not the same in every shell
+if(NOT SYSTEM32)
+    foreach(var SystemRoot SYSTEMROOT windir WINDIR)
+        if(EXISTS "$ENV{${var}}/System32")
+            set(SYSTEM32 "$ENV{${var}}/System32")
+            break()
+        endif()
+    endforeach()
+endif()
+if(NOT EXISTS "${SYSTEM32}")
+    message(FATAL_ERROR "System32 was not found: pass -DSYSTEM32=<the Windows directory>/System32")
+endif()
+set(system32 "${SYSTEM32}")
+
+# A PE file, executable or DLL, as opposed to the QML, images and such
+# that lie among them: the first two bytes are MZ, and at 0x3c lies the
+# offset of the PE signature. The MinGW and MSVC linkers put that some
+# way into the file, after the DOS stub: 0x80 to 0x100 and more
+function(is_pe file out)
+    set(${out} FALSE PARENT_SCOPE)
+    if(IS_DIRECTORY "${file}" OR IS_SYMLINK "${file}")
+        return()
+    endif()
+    # Read as hex, two characters a byte; 512 bytes cover any e_lfanew seen
+    file(READ "${file}" magic HEX LIMIT 512)
+    string(LENGTH "${magic}" magic_chars)
+    # Fewer than the header cannot be one
+    if(magic_chars LESS 128 OR NOT magic MATCHES "^4d5a")
+        return()
+    endif()
+    # The offset is a little-endian DWORD at 0x3c: byte 60, the 31st pair
+    string(SUBSTRING "${magic}" 120 8 pe_offset_hex)
+    string(REGEX REPLACE "(..)(..)(..)(..)" "\\4\\3\\2\\1" pe_offset_hex_be "${pe_offset_hex}")
+    math(EXPR pe_offset "0x${pe_offset_hex_be}")
+    # Within what was read, and PE\0\0 there
+    math(EXPR pe_sig_pos "${pe_offset} * 2")
+    if(pe_offset GREATER_EQUAL 0 AND pe_sig_pos LESS ${magic_chars})
+        string(SUBSTRING "${magic}" ${pe_sig_pos} 8 pe_sig)
+        string(TOLOWER "${pe_sig}" pe_sig)
+        if(pe_sig STREQUAL "50450000")
+            set(${out} TRUE PARENT_SCOPE)
+        endif()
+    endif()
+endfunction()
+
+# 1. The folder, made afresh. The copy of the executable is stripped: as
+#    built it carries the core's debug information, the GNU linker taking
+#    the DWARF sections along out of the Go archive, where they are of use
+#    on the machine it was built on and to no one else. They are two
+#    thirds of its size. The executable as built is left as it is.
+file(REMOVE_RECURSE "${folder}")
+file(MAKE_DIRECTORY "${folder}")
+file(COPY "${APP}" DESTINATION "${folder}")
+if(NOT STRIP)
+    message(FATAL_ERROR "no strip given: pass -DSTRIP=<the toolchain's strip>")
+endif()
+file(SIZE "${APP}" built_bytes)
+execute_process(COMMAND "${STRIP}" "${folder}/Klash.exe"
+                RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "strip failed (${result}):\n${output}")
+endif()
+file(SIZE "${folder}/Klash.exe" exe_bytes)
+math(EXPR built_mb "${built_bytes} / 1048576")
+math(EXPR exe_mb "${exe_bytes} / 1048576")
+
+# 2. The Qt parts. windeployqt finds the QML imports from source files, so
+#    it gets the app's QML on its own: with the rest of the tree it would
+#    bring the mobile UI's modules along. The KDE and MauiKit modules are
+#    named among the imports of those files, and it only needs to be able
+#    to look into them to follow those on.
+#    Of the platform plugins it brings qwindows alone, which is all Klash
+#    asks for. The offscreen one is asked for as well: it is what the
+#    package is checked with, there being no desktop to show a window on
+#    a build machine.
+#    The software OpenGL comes along: on a machine whose graphics driver
+#    gives it neither D3D11 nor a working OpenGL, it is Quick's one way
+#    to still draw. The system D3D shader compiler is left out: Windows
+#    8.1 and up carry d3dcompiler_47.dll in System32.
+set(scan "${OUTPUT_DIR}/qml-scan")
+file(REMOVE_RECURSE "${scan}")
+file(MAKE_DIRECTORY "${scan}")
+foreach(entry IN LISTS SOURCE_QML)
+    get_filename_component(name "${entry}" NAME)
+    file(COPY "${entry}" DESTINATION "${scan}")
+endforeach()
+execute_process(COMMAND "${WINDEPLOYQT}" "${folder}/Klash.exe"
+                        "--qmldir=${scan}"
+                        "--qmlimport=${QT_QML_DIR}" "--qmlimport=${KDE_DIR}/lib/qml"
+                        --include-plugins qoffscreen
+                        --release --compiler-runtime --no-system-d3d-compiler
+                RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "windeployqt failed (${result}):\n${output}")
+endif()
+file(REMOVE_RECURSE "${scan}")
+
+# 3. What the KDE frameworks and MauiKit add: their libraries, which go
+#    next to the executable; their QML modules, which join Qt's under qml/
+#    where the engine looks for them once qt.conf says so; the plugins
+#    KF loads by name; and their data, the frameworks' translations
+#    among it, which they look up through QStandardPaths' generic data
+#    location.
+#    Qt resolves that on Windows under the application's directory and
+#    under its data/ subdirectory (after the user's and the system's
+#    own), so the data root of the prefix goes to data/, keeping each
+#    file where it is relative to it. The prefix has two such roots:
+#    the frameworks install under bin/data (where ECM puts DATAROOTDIR
+#    on Windows), MauiKit under share.
+file(GLOB kde_libs RELATIVE "${KDE_DIR}/bin" "${KDE_DIR}/bin/*.dll")
+foreach(lib IN LISTS kde_libs)
+    file(COPY "${KDE_DIR}/bin/${lib}" DESTINATION "${folder}")
+endforeach()
+file(COPY "${KDE_DIR}/lib/qml/org" DESTINATION "${folder}/qml")
+if(EXISTS "${KDE_DIR}/lib/plugins/kf6")
+    file(COPY "${KDE_DIR}/lib/plugins/kf6" DESTINATION "${folder}/plugins")
+endif()
+set(data_copied "")
+foreach(root "${KDE_DIR}/bin/data" "${KDE_DIR}/share")
+    foreach(data org.mauikit.controls locale)
+        if(EXISTS "${root}/${data}")
+            file(COPY "${root}/${data}" DESTINATION "${folder}/data")
+            list(APPEND data_copied "${data}")
+        endif()
+    endforeach()
+endforeach()
+list(REMOVE_DUPLICATES data_copied)
+if(NOT "locale" IN_LIST data_copied)
+    message(FATAL_ERROR "there is no locale/ under ${KDE_DIR}/bin/data nor ${KDE_DIR}/share: the package would have the frameworks untranslated")
+endif()
+
+# qt.conf: with the Qt libraries next to the executable Qt would take its
+# own prefix for the folder, and look for plugins and QML under it in the
+# layout of a Qt installation, which this is not. These tell it where.
+file(WRITE "${folder}/qt.conf" "[Paths]
+Prefix = .
+Plugins = plugins
+Qml2Imports = qml
+Data = .
+Translations = translations
+")
+
+# 4. Every library the executables and libraries in the folder still get
+#    from outside.
+#
+#    Each PE file's import table is read with objdump. A library of the
+#    system's is left alone; any other is brought into the folder if it is
+#    not there yet, looked up next to the executable, in SEARCH_DIRS, and
+#    in the Qt installation. Brought-in libraries get looked at in turn,
+#    until nothing is left wanting.
+#
+#    The compiler's directory is on PATH while building, and would hide a
+#    missing runtime DLL by providing it; so the folder is judged on its
+#    own, and the MinGW runtime is looked for in the folder alone.
+
+# The DLLs a PE file imports, by the names Windows will look them up by
+function(imports_of file out)
+    set(${out} "" PARENT_SCOPE)
+    execute_process(COMMAND "${OBJDUMP}" -p "${file}" RESULT_VARIABLE result
+                    OUTPUT_VARIABLE output ERROR_VARIABLE output)
+    string(REPLACE "\r" "" output "${output}")
+    string(REPLACE "\n" ";" lines "${output}")
+    set(names "")
+    foreach(line IN LISTS lines)
+        if(line MATCHES "^[ \t]*DLL Name: +(.+)$")
+            string(STRIP "${CMAKE_MATCH_1}" name)
+            list(APPEND names "${name}")
+        endif()
+    endforeach()
+    # objdump may list the imports and still not exit cleanly, on a table
+    # it cannot read to the end: what was listed is taken. Exiting cleanly
+    # with nothing listed is a file that imports nothing, which is its
+    # own business. Exiting badly with nothing listed could not be read
+    # at all, and must not pass for needing nothing
+    if(NOT names AND NOT result EQUAL 0)
+        message(FATAL_ERROR "objdump could not read ${file} (exit ${result}):\n${output}")
+    endif()
+    set(${out} "${names}" PARENT_SCOPE)
+endfunction()
+
+# Windows matches file names without regard to case; the lists here do not
+function(name_in list name out)
+    string(TOLOWER "${name}" low)
+    set(${out} FALSE PARENT_SCOPE)
+    foreach(item IN LISTS ${list})
+        string(TOLOWER "${item}" item_low)
+        if(item_low STREQUAL low)
+            set(${out} TRUE PARENT_SCOPE)
+            return()
+        endif()
+    endforeach()
+endfunction()
+
+# Finds a library by the name an import table gives it: in the folder, or
+# else where it may be installed. The folder's listing is kept in step
+# with the copies made below rather than globbed afresh for every import,
+# which would be thousands of globs.
+function(locate name out)
+    set(${out} "" PARENT_SCOPE)
+    foreach(cand IN LISTS folder_dlls)
+        get_filename_component(cand_name "${cand}" NAME)
+        name_in(cand_name "${name}" hit)
+        if(hit)
+            set(${out} "${cand}" PARENT_SCOPE)
+            return()
+        endif()
+    endforeach()
+    foreach(dir IN ITEMS "${QT_DIR}/bin" ${SEARCH_DIRS})
+        file(GLOB cands "${dir}/*")
+        foreach(cand IN LISTS cands)
+            if(NOT IS_DIRECTORY "${cand}")
+                get_filename_component(cand_name "${cand}" NAME)
+                name_in(cand_name "${name}" hit)
+                if(hit)
+                    set(${out} "${cand}" PARENT_SCOPE)
+                    return()
+                endif()
+            endif()
+        endforeach()
+    endforeach()
+endfunction()
+
+# Everything there is to look at: the executable, then whatever comes to
+# lie next to it and under it
+file(GLOB_RECURSE pe_files "${folder}/*.exe" "${folder}/*.dll")
+file(GLOB folder_dlls "${folder}/*.dll")
+set(queue "${pe_files}")
+set(looked "")
+set(brought "")
+set(system "")
+while(TRUE)
+    list(POP_BACK queue current)
+    if(NOT DEFINED current)
+        break()
+    endif()
+    list(FIND looked "${current}" idx)
+    if(NOT idx EQUAL -1)
+        unset(current)
+        continue()
+    endif()
+    list(APPEND looked "${current}")
+    is_pe("${current}" pe)
+    if(NOT pe)
+        unset(current)
+        continue()
+    endif()
+    imports_of("${current}" names)
+    foreach(name IN LISTS names)
+        locate("${name}" path)
+        if(path STREQUAL "")
+            # Not ours to bring: Windows provides it. Either a library of
+            # the system's, or an API set: a name the loader resolves
+            # inside the system's own libraries, which is why no file of
+            # that name exists to be found. Neither is looked for on
+            # PATH, where the compiler's directory would answer for the
+            # MinGW runtime
+            if(EXISTS "${system32}/${name}" OR name MATCHES "^(api|ext)-ms-win-")
+                list(APPEND system "${name}")
+            else()
+                message(FATAL_ERROR "${current} needs ${name}, which is nowhere: not in the folder, not in ${QT_DIR}/bin, not in ${SEARCH_DIRS}, not in ${system32}")
+            endif()
+        elseif(NOT path MATCHES "^${folder}")
+            get_filename_component(path_name "${path}" NAME)
+            file(COPY "${path}" DESTINATION "${folder}")
+            list(APPEND queue "${folder}/${path_name}")
+            list(APPEND folder_dlls "${folder}/${path_name}")
+            list(APPEND brought "${path_name}")
+        endif()
+    endforeach()
+    unset(current)
+endwhile()
+
+list(REMOVE_DUPLICATES system)
+list(REMOVE_DUPLICATES brought)
+if(NOT EXISTS "${folder}/libstdc++-6.dll" OR NOT EXISTS "${folder}/libgcc_s_seh-1.dll")
+    message(FATAL_ERROR "the MinGW runtime is not in the folder: Qt's deployer was to bring libstdc++-6.dll and libgcc_s_seh-1.dll")
+endif()
+
+# 5. The zip, with the folder as its one top-level entry. It is named
+#    relative to OUTPUT_DIR, which is the working directory: an absolute
+#    path would be kept in the entries as a climb back up the tree
+set(zip "${OUTPUT_DIR}/Klash-${VERSION}-Windows-${ARCH}.zip")
+file(REMOVE "${zip}")
+execute_process(COMMAND "${CMAKE_COMMAND}" -E tar cf "${zip}" --format=zip -- Klash
+                WORKING_DIRECTORY "${OUTPUT_DIR}" RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "zip failed (${result}):\n${output}")
+endif()
+
+# Checked: the entries are Klash/..., and nothing else
+execute_process(COMMAND "${CMAKE_COMMAND}" -E tar tf "${zip}" OUTPUT_VARIABLE entries RESULT_VARIABLE result)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "the zip could not be read back (${result})")
+endif()
+string(REPLACE "\r" "" entries "${entries}")
+string(REPLACE "\n" ";" entries "${entries}")
+set(count 0)
+foreach(entry IN LISTS entries)
+    if(entry STREQUAL "")
+        continue()
+    endif()
+    if(NOT entry MATCHES "^Klash/")
+        message(FATAL_ERROR "in the zip, outside Klash/: ${entry}")
+    endif()
+    math(EXPR count "${count}+1")
+endforeach()
+
+list(LENGTH brought brought_n)
+list(LENGTH system system_n)
+file(GLOB_RECURSE catalogs "${folder}/data/locale/*/*.mo" "${folder}/data/locale/*/*.qm")
+list(LENGTH catalogs catalogs_n)
+file(SIZE "${zip}" zip_bytes)
+math(EXPR zip_mb "${zip_bytes} / 1048576")
+message(STATUS "Klash for Windows: ${folder}, ${count} entries in the zip, ${zip_mb} MB")
+message(STATUS "  Klash.exe: ${exe_mb} MB, from ${built_mb} MB as built")
+message(STATUS "  ${brought_n} libraries brought in from outside Qt's deployer: ${brought}")
+message(STATUS "  ${system_n} left to the system: ${system}")
+message(STATUS "  ${catalogs_n} translation catalogs of the frameworks and MauiKit under data/locale")
+message(STATUS "  zip: ${zip}")
+
+# What the folder holds at its top, for the log
+file(GLOB top RELATIVE "${folder}" "${folder}/*")
+list(SORT top)
+message(STATUS "  in the folder: ${top}")

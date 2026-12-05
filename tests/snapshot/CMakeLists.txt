@@ -59,6 +59,9 @@ if(APPLE)
         cocoa_window.mm)
     target_link_libraries(klash_snapshot
         "-framework CoreFoundation" "-framework Security" "-framework AppKit" resolv)
+elseif(WIN32)
+    target_link_libraries(klash_snapshot ws2_32 winmm ntdll iphlpapi crypt32 userenv
+        ${KLASH_SYSTEM_PROXY_LIBRARIES})
 elseif(UNIX)
     target_link_libraries(klash_snapshot resolv)
 endif()

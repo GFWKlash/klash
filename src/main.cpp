@@ -19,6 +19,10 @@
 #include "MacOSReopen.h"
 #endif
 
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
+
 #ifdef Q_OS_ANDROID
 #include <QGuiApplication>
 #include <mauiandroid.h>
@@ -41,8 +45,60 @@
 
 #define KLASH_URI "org.maui.klash"
 
+#ifdef Q_OS_WIN
+// Klash.exe is built without a console of its own, so double-clicking it
+// opens none. Started from a terminal, this attaches the terminal's, and
+// the warnings show up there as they do on the other systems; --version and
+// --help are written there too. A stream the caller sent to a file or a
+// pipe is left where it was sent.
+static void writeToConsole(FILE *stream, DWORD which)
+{
+    const DWORD type = GetFileType(GetStdHandle(which));
+    if (type != FILE_TYPE_DISK && type != FILE_TYPE_PIPE) {
+        freopen("CONOUT$", "w", stream);
+    }
+}
+
+// From a terminal, the closing of the terminal, a Ctrl+C and the logoff
+// and shutdown of the system reach this process as console events. The
+// close, the logoff and the shutdown end the process when the handler
+// returns, and the handling they get by default ends it at once: the core
+// stops halfway, and the system proxy is left pointing at a port that is
+// about to have no listener. They become an ordinary quit instead, which
+// stops the core and puts the proxy back, and most of the few seconds the
+// system allows the handler is given to the quit. A Ctrl+C the console
+// hands to every process attached to it, so it arrives even when another
+// command of the terminal is the one being interrupted: the app lives in
+// the tray, where its end is asked for, and is left alone. The record the
+// proxy helper keeps makes even a hard end of the process recoverable at
+// the next start.
+static BOOL WINAPI handleConsoleCtrl(DWORD type)
+{
+    if (type == CTRL_C_EVENT || type == CTRL_BREAK_EVENT) {
+        return QCoreApplication::instance() ? TRUE : FALSE;
+    }
+    if (QCoreApplication *app = QCoreApplication::instance()) {
+        QMetaObject::invokeMethod(app, "quit", Qt::QueuedConnection);
+        // The process ends when this returns: the quit is given most of
+        // the few seconds the system allows for it, the core and the
+        // proxy usually being done well within
+        Sleep(4000);
+        return TRUE;
+    }
+    return FALSE; // Before the app exists, the default ends the process
+}
+#endif
+
 int main(int argc, char *argv[])
 {
+#ifdef Q_OS_WIN
+    if (AttachConsole(ATTACH_PARENT_PROCESS)) {
+        writeToConsole(stdout, STD_OUTPUT_HANDLE);
+        writeToConsole(stderr, STD_ERROR_HANDLE);
+    }
+    SetConsoleCtrlHandler(handleConsoleCtrl, TRUE);
+#endif
+
 #ifdef Q_OS_ANDROID
     QGuiApplication app(argc, argv);
     // TODO(M8): runtime permissions handling with the Qt6 Android APIs
@@ -51,6 +107,15 @@ int main(int argc, char *argv[])
 #endif
 
     app.setOrganizationName("Maui");
+    // The identity is settled before anything reads or writes settings:
+    // the core is initialised below, and its constructor reads the
+    // preferences and undoes a proxy a crashed session left on, so
+    // QSettings has to have its final scope by then. Without this, the
+    // reads at startup land in the empty name's scope and see none of
+    // what was written once the name was set. KAboutData sets the same
+    // two values again later, from the about data.
+    app.setOrganizationDomain(KLASH_URI);
+    app.setApplicationName("klash");
     const QIcon logo(":/assets/logo.png");
 #ifndef Q_OS_MACOS
     // On macOS the app bundle's icon is the app's (docs/UX.md §2.6): set,
@@ -216,20 +281,23 @@ int main(int argc, char *argv[])
     QObject::connect(core, &KlashCore::modeChanged, modeMenu, updateModeActions);
     updateModeActions();
 
-    // System proxy toggle (ClashX semantics)
-    auto systemProxyAction = menu->addAction(QIcon::fromTheme("preferences-system-network"), i18n("System proxy"));
-    systemProxyAction->setCheckable(true);
-    systemProxyAction->setChecked(core->systemProxyActive());
-    QObject::connect(systemProxyAction, &QAction::triggered, core, [core]() {
-        if (core->systemProxyActive()) {
-            core->clearSystemProxy();
-        } else {
-            core->applySystemProxy();
-        }
-    });
-    QObject::connect(core, &KlashCore::systemProxyActiveChanged, systemProxyAction, [core, systemProxyAction]() {
+    // System proxy toggle (ClashX semantics). Only where there is one to
+    // set: elsewhere the item would do nothing when ticked
+    if (core->systemProxySupported()) {
+        auto systemProxyAction = menu->addAction(QIcon::fromTheme("preferences-system-network"), i18n("System proxy"));
+        systemProxyAction->setCheckable(true);
         systemProxyAction->setChecked(core->systemProxyActive());
-    });
+        QObject::connect(systemProxyAction, &QAction::triggered, core, [core]() {
+            if (core->systemProxyActive()) {
+                core->clearSystemProxy();
+            } else {
+                core->applySystemProxy();
+            }
+        });
+        QObject::connect(core, &KlashCore::systemProxyActiveChanged, systemProxyAction, [core, systemProxyAction]() {
+            systemProxyAction->setChecked(core->systemProxyActive());
+        });
+    }
 
     menu->addSeparator();
     menu->addAction(QIcon::fromTheme("application-exit"), i18n("Quit"), []() { qApp->quit(); });
