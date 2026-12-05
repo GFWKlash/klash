@@ -198,8 +198,20 @@ bool WinDesktopProxyHelper::stopSystemProxy()
         return ok;
     }
     // Nothing of Klash's is pending, and there is no record either: a
-    // proxy left by a session older than the record is. Switched off, and
-    // the rest left as it is, as it may be the user's own
+    // proxy left by a session older than the record is, or none of
+    // Klash's at all. What stands now is read first: only a proxy of this
+    // machine is Klash's to switch off, and that is the form Klash writes
+    // when it puts its own on; anything else may be the user's own, and
+    // is left as it is, with success, there being nothing of Klash's left
+    // to undo. What cannot be read cannot be judged either, and is
+    // reported so, the flag keeping for a better day
+    LanProxy current;
+    if (!readLan(&current)) {
+        return false;
+    }
+    if (!current.server.startsWith(QLatin1String("127.0.0.1:"))) {
+        return true;
+    }
     return setLan(PROXY_TYPE_DIRECT, nullptr, nullptr);
 }
 

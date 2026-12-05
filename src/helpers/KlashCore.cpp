@@ -610,8 +610,19 @@ bool KlashCore::applySystemProxy()
     }
     const int port = m_general.mixedPort > 0 ? m_general.mixedPort : 7890;
     const bool ok = m_systemProxyHelper->startSystemProxy(port);
-    // Mark it even on partial failure: some services may have been set
+    // Mark it even on partial failure: some services may have been set.
+    // Windows alone is left out: its helper reads the old settings back
+    // before it changes anything, so a false return there means nothing
+    // was changed and no record was left; a dirty flag with nothing to
+    // put back would send the next start looking for a proxy of Klash's
+    // that is not there
+#ifdef Q_OS_WIN
+    if (ok) {
+        setSystemProxyDirty(true);
+    }
+#else
     setSystemProxyDirty(true);
+#endif
     if (m_systemProxyActive != ok) {
         m_systemProxyActive = ok;
         Q_EMIT systemProxyActiveChanged();
