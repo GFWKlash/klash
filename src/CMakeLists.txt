@@ -55,6 +55,24 @@ else()
         set_source_files_properties(assets/klash.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
         target_sources(${PROJECT_NAME} PRIVATE assets/klash.icns)
     endif()
+
+    if(WIN32)
+        # Klash.exe, with the icon Explorer, the taskbar and the title bar
+        # show for it, and its version in the file properties. The icon is
+        # the one of the bundle above, on a tile squared off for Windows.
+        set_target_properties(${PROJECT_NAME} PROPERTIES
+            OUTPUT_NAME "Klash"
+            WIN32_EXECUTABLE TRUE)
+        # The resource compiler of the toolchain; a GUI executable keeps no
+        # console, so qWarning goes nowhere unless one is asked for
+        enable_language(RC)
+        string(REPLACE "." "," KLASH_VERSION_COMMA "${PROJECT_VERSION}")
+        # Named in full in the resource script: it is compiled from the
+        # build tree, and the icon is not under that
+        set(KLASH_ICO "${CMAKE_CURRENT_SOURCE_DIR}/assets/klash.ico")
+        configure_file(windows/klash.rc.in "${CMAKE_CURRENT_BINARY_DIR}/klash.rc" @ONLY)
+        target_sources(${PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/klash.rc")
+    endif()
 endif()
 
 if (ANDROID)
@@ -106,6 +124,11 @@ if(APPLE)
     # Required by the Go runtime archive on Darwin (resolv for res_9_n* in Go >= 1.25)
     target_link_libraries(${PROJECT_NAME}
         "-framework CoreFoundation" "-framework Security" "-framework AppKit" resolv)
+elseif(WIN32)
+    # Required by the Go runtime and mihomo archive on Windows (MinGW), and
+    # by the system proxy helper
+    target_link_libraries(${PROJECT_NAME} ws2_32 winmm ntdll iphlpapi crypt32 userenv
+        ${KLASH_SYSTEM_PROXY_LIBRARIES})
 elseif(UNIX)
     # Required by the Go runtime archive on Linux
     target_link_libraries(${PROJECT_NAME} resolv)
@@ -146,5 +169,43 @@ if(APPLE AND NOT ANDROID AND KLASH_QML_IMPORT_DIR)
             -P "${CMAKE_BINARY_DIR}/klash_deploy.cmake"
         DEPENDS ${PROJECT_NAME}
         COMMENT "Deploying ${PROJECT_NAME} for other Macs, into ${CMAKE_BINARY_DIR}/deploy"
+        VERBATIM)
+endif()
+
+if(WIN32 AND KLASH_QML_IMPORT_DIR)
+    # ninja klash_deploy: a folder of Klash.exe that runs on other Windows
+    # machines, with everything it needs inside, zipped, in <build>/deploy
+    # (tools/windows_deploy.cmake.in). It takes a while, so it is not part
+    # of the ordinary build. The KDE frameworks and MauiKit are deployed
+    # from wherever they were installed, which is what KLASH_QML_IMPORT_DIR
+    # is under.
+    # Qt6_DIR is <Qt>/lib/cmake/Qt6: three up is the Qt the deployer and
+    # the qml directory are under
+    get_filename_component(KLASH_DEPLOY_KDE_DIR "${KLASH_QML_IMPORT_DIR}/../.." ABSOLUTE)
+    get_filename_component(KLASH_DEPLOY_QT_DIR "${Qt6_DIR}/../../.." ABSOLUTE)
+    # The toolchain's own directory, for the runtime libraries of what it
+    # built: Qt's deployer brings the common ones, but Kirigami, built with
+    # OpenMP, also needs libgomp
+    get_filename_component(KLASH_DEPLOY_TOOLCHAIN_DIR "${CMAKE_OBJDUMP}" DIRECTORY)
+    configure_file(${CMAKE_SOURCE_DIR}/tools/windows_deploy.cmake.in "${CMAKE_BINARY_DIR}/klash_deploy.cmake" @ONLY)
+    add_custom_target(klash_deploy
+        COMMAND ${CMAKE_COMMAND}
+            "-DAPP=$<TARGET_FILE:${PROJECT_NAME}>"
+            "-DOUTPUT_DIR=${CMAKE_BINARY_DIR}/deploy"
+            "-DSOURCE_QML=${KLASH_SRC}/main.qml;${KLASH_SRC}/views;${KLASH_SRC}/components"
+            "-DWINDEPLOYQT=$<TARGET_FILE:Qt6::windeployqt>"
+            "-DKDE_DIR=${KLASH_DEPLOY_KDE_DIR}"
+            "-DQT_DIR=${KLASH_DEPLOY_QT_DIR}"
+            "-DQT_QML_DIR=${KLASH_DEPLOY_QT_DIR}/qml"
+            "-DSEARCH_DIRS=${KLASH_DEPLOY_KDE_DIR}/bin;${KLASH_DEPLOY_KDE_DIR}/lib/plugins/kf6;${KLASH_DEPLOY_TOOLCHAIN_DIR}"
+            "-DOBJDUMP=${CMAKE_OBJDUMP}"
+            # Strips the copy of the executable that goes into the folder
+            # of the debug information the core brings along
+            "-DSTRIP=${CMAKE_STRIP}"
+            "-DSYSTEM32=$ENV{SystemRoot}/System32"
+            "-DVERSION=${PROJECT_VERSION}" "-DARCH=${CMAKE_SYSTEM_PROCESSOR}"
+            -P "${CMAKE_BINARY_DIR}/klash_deploy.cmake"
+        DEPENDS ${PROJECT_NAME}
+        COMMENT "Deploying ${PROJECT_NAME} for other Windows machines, into ${CMAKE_BINARY_DIR}/deploy"
         VERBATIM)
 endif()

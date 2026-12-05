@@ -17,6 +17,8 @@
 #include "SystemProxyHelper.h"
 #if defined(Q_OS_MACOS)
 #include "MacOSDesktopProxyHelper.h"
+#elif defined(Q_OS_WIN)
+#include "WindowsDesktopProxyHelper.h"
 #elif defined(Q_OS_UNIX) && !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
 #include "UnixDesktopProxyHelper.h"
 #endif
@@ -66,6 +68,8 @@ KlashCore::KlashCore(QObject *parent)
 
 #if defined(Q_OS_MACOS)
     m_systemProxyHelper = new MacOSDesktopProxyHelper();
+#elif defined(Q_OS_WIN)
+    m_systemProxyHelper = new WinDesktopProxyHelper();
 #elif defined(Q_OS_UNIX) && !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
     m_systemProxyHelper = new UnixDesktopProxyHelper();
 #endif
@@ -78,8 +82,11 @@ KlashCore::KlashCore(QObject *parent)
         // which breaks every proxied app. Clear it before anything else.
         if (settings.value(QStringLiteral("gui/systemProxyDirty"), false).toBool()) {
             qWarning() << "[Klash] Clearing a system proxy left over by a previous session";
-            m_systemProxyHelper->stopSystemProxy();
-            setSystemProxyDirty(false);
+            // What could not be put back stays flagged, and is tried
+            // again at the next start
+            if (m_systemProxyHelper->stopSystemProxy()) {
+                setSystemProxyDirty(false);
+            }
         }
 
         // Never leave the OS proxy pointing at a core that is going away

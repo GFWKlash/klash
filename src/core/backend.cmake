@@ -17,11 +17,18 @@ set(KLASH_BACKEND_SRCS
     ${KLASH_SRC}/models/StringSortFilterProxyModel.cpp
     )
 
-# System proxy helpers drive OS tools through QProcess: desktop only
+# System proxy helpers: desktop only. The macOS and Linux ones drive the
+# system's tools through QProcess; the Windows one calls WinINet, and is
+# compiled there alone, and needs its library
 if(NOT ANDROID AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
     list(APPEND KLASH_BACKEND_SRCS
         ${KLASH_SRC}/helpers/MacOSDesktopProxyHelper.cpp
         ${KLASH_SRC}/helpers/UnixDesktopProxyHelper.cpp)
+    if(WIN32)
+        list(APPEND KLASH_BACKEND_SRCS
+            ${KLASH_SRC}/helpers/WindowsDesktopProxyHelper.cpp)
+        set(KLASH_SYSTEM_PROXY_LIBRARIES wininet)
+    endif()
 endif()
 
 set(KLASH_BACKEND_INCLUDES
