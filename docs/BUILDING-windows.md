@@ -82,11 +82,12 @@ KDE 的数据在包里放在 `data/` 下，不是 `share/`：Qt 在 Windows 上�
 目录和它的 `data/` 子目录里找这些文件。而框架在 Windows 上把数据装在
 前缀的 `bin/data` 下，MauiKit 装在 `share` 下，打包时两处都取。
 
-打包分四步（`tools/windows_deploy.cmake.in`）：拷入程序，并去掉副本里的
+打包分五步（`tools/windows_deploy.cmake.in`）：拷入程序，并去掉副本里的
 调试信息（GNU 链接器会把 Go 归档里的 DWARF 原样带进 exe，65 MB，构建树里
 的那份不动）；`windeployqt` 带上 Qt 的部分；拷入框架和 MauiKit 的库、QML
 模块、插件和数据；然后读文件夹里每个 exe 和 dll 的导入表，还缺的库从 Qt
-或工具链里补进来，系统自带的不管，哪个都找不到就报错。
+或工具链里补进来，系统自带的不管，哪个都找不到就报错；最后把文件夹整个
+压成 zip。
 
 CI 最后把 Qt、框架和工具链的目录挪开，只用系统的 PATH 从包里启动
 `Klash.exe --version`（内核在它看命令行之前就起来了，所以这一步等于把 Go
@@ -96,12 +97,15 @@ CI 最后把 Qt、框架和工具链的目录挪开，只用系统的 PATH 从�
 ## 已知事项
 
 - 系统代理改的是 Windows 的 Internet 选项（经 WinINet），只对 LAN 连接生效：拨号和
-  VPN 连接、以及后台服务用的 WinHTTP 代理不动。打开时先读回原来的设置，关闭时原样放回；
-  上一个会话崩溃留下的代理，在下一次启动时关掉。这部分是照着 API 文档写的，还没有在
-  真机上跑过。
+  VPN 连接、以及后台服务用的 WinHTTP 代理不动。打开时先读回原来的设置，存进 Klash
+  自己的设置里一份，关闭时原样放回；上一个会话崩溃留下的代理，在下一次启动时也从这份
+  记录原样放回。这部分是照着 API 文档写的，还没有在真机上跑过。
 - 只有 zip，没有安装程序；包也没有签名。
 - 包里带着 QtMultimedia 和 ffmpeg（解压后约 23 MB），因为 MauiKit 的
-  `ToastArea.qml` 引入了它。
+  `ToastArea.qml` 引入了它；opengl32sw.dll 也带着（显卡驱动不灵的机器上 Qt 退到它），
+  d3dcompiler_47.dll 不带（Windows 8.1 起系统自带）。
+- KF6 在 Windows 上往数据目录里装的其他东西（`kf6/` 的分类、`kservices6/` 等）没进
+  包，只带了 `locale/` 和 MauiKit 的 `org.mauikit.controls`；哪个框架真用到时会缺。
 - `clash/clash.a` 与 `clash/clash.h` 由脚本生成，不入库（clash/.gitignore）。
 - Git Bash 里 Windows 的环境变量名不保留大小写：`SystemRoot` 在那里是
   `SYSTEMROOT`。
