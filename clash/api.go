@@ -46,9 +46,13 @@ var handlers = map[string]handler{
 	"core.stop":    func(json.RawMessage) (interface{}, error) { stopCore(); return nil, nil },
 	"core.reload":  handleReload,
 
-	"config.verify":  handleVerify,
-	"config.general": func(json.RawMessage) (interface{}, error) { return general(), nil },
-	"config.patch":   handlePatch,
+	"config.verify": handleVerify,
+	"config.general": func(json.RawMessage) (interface{}, error) {
+		stateMu.RLock()
+		defer stateMu.RUnlock()
+		return general(), nil
+	},
+	"config.patch": handlePatch,
 
 	"proxies.list":      handleProxies,
 	"proxies.select":    handleSelect,
@@ -239,6 +243,15 @@ func general() generalInfo {
 // handlePatch applies the given fields to the running core and returns
 // the resulting general config. A port of 0 closes that listener.
 func handlePatch(params json.RawMessage) (interface{}, error) {
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	if !running {
+		// Patching a stopped core would recreate listeners around a
+		// tunnel that is not there, so the app keeps such changes as
+		// preferences and applies them at the next start instead.
+		return nil, fmt.Errorf("the core is not running")
+	}
+
 	var p struct {
 		Mode        *int    `json:"mode"`
 		MixedPort   *int    `json:"mixedPort"`
@@ -315,6 +328,9 @@ type proxyInfo struct {
 // GLOBAL selector lists them in the order the profile declares them (the
 // proxies map itself is unordered), and GLOBAL goes last.
 func handleProxies(json.RawMessage) (interface{}, error) {
+	stateMu.RLock()
+	defer stateMu.RUnlock()
+
 	proxies := tunnel.Proxies()
 
 	order := map[string]int{}
@@ -389,6 +405,10 @@ func handleSelect(params json.RawMessage) (interface{}, error) {
 	if err := parse(params, &p); err != nil {
 		return nil, err
 	}
+	// Exclusive: this changes a group's selection, which the other
+	// queries read
+	stateMu.Lock()
+	defer stateMu.Unlock()
 	proxy, ok := tunnel.Proxies()[p.Group]
 	if !ok {
 		return nil, fmt.Errorf("proxy group not found: %s", p.Group)
@@ -420,12 +440,24 @@ func (t *testParams) context() (context.Context, context.CancelFunc, string) {
 	return ctx, cancel, url
 }
 
+// proxyByName looks a proxy up with the state lock held: start / reload
+// replace the table, and reading it while that happens is a fatal race.
+// The test itself runs without the lock, so a slow delay test never
+// holds a reload up; a proxy replaced under the test makes the test fail,
+// which is a result rather than an error.
+func proxyByName(name string) (constant.Proxy, bool) {
+	stateMu.RLock()
+	defer stateMu.RUnlock()
+	p, ok := tunnel.Proxies()[name]
+	return p, ok
+}
+
 func handleTestProxy(params json.RawMessage) (interface{}, error) {
 	var p testParams
 	if err := parse(params, &p); err != nil {
 		return nil, err
 	}
-	proxy, ok := tunnel.Proxies()[p.Name]
+	proxy, ok := proxyByName(p.Name)
 	if !ok {
 		return nil, fmt.Errorf("proxy not found: %s", p.Name)
 	}
@@ -444,7 +476,7 @@ func handleTestGroup(params json.RawMessage) (interface{}, error) {
 	if err := parse(params, &p); err != nil {
 		return nil, err
 	}
-	proxy, ok := tunnel.Proxies()[p.Group]
+	proxy, ok := proxyByName(p.Group)
 	if !ok {
 		return nil, fmt.Errorf("proxy group not found: %s", p.Group)
 	}
@@ -470,6 +502,9 @@ type ruleInfo struct {
 }
 
 func handleRules(json.RawMessage) (interface{}, error) {
+	stateMu.RLock()
+	defer stateMu.RUnlock()
+
 	rules := tunnel.Rules()
 	list := make([]ruleInfo, 0, len(rules))
 	for _, r := range rules {
@@ -597,6 +632,9 @@ type providerInfo struct {
 }
 
 func handleProviders(json.RawMessage) (interface{}, error) {
+	stateMu.RLock()
+	defer stateMu.RUnlock()
+
 	list := make([]providerInfo, 0)
 	for _, p := range tunnel.Providers() {
 		list = append(list, providerInfo{Name: p.Name(), Kind: "Proxy", VehicleType: p.VehicleType().String(), Count: p.Count()})
@@ -615,11 +653,17 @@ func handleUpdateProvider(params json.RawMessage) (interface{}, error) {
 	if err := parse(params, &p); err != nil {
 		return nil, err
 	}
-	if provider, ok := tunnel.Providers()[p.Name]; ok {
-		return nil, provider.Update()
+	// The lookups hold the state lock; the update itself, a network
+	// fetch, runs without it
+	stateMu.RLock()
+	proxyProvider, isProxy := tunnel.Providers()[p.Name]
+	ruleProvider, isRule := tunnel.RuleProviders()[p.Name]
+	stateMu.RUnlock()
+	if isProxy {
+		return nil, proxyProvider.Update()
 	}
-	if provider, ok := tunnel.RuleProviders()[p.Name]; ok {
-		return nil, provider.Update()
+	if isRule {
+		return nil, ruleProvider.Update()
 	}
 	return nil, fmt.Errorf("provider not found: %s", p.Name)
 }

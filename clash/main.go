@@ -35,7 +35,15 @@ import (
 var (
 	// Serialises start / stop / reload; queries don't need it
 	lifecycleMu sync.Mutex
-	running     bool
+	// Guards the core state the handlers read: the proxy, rule and
+	// provider tables, the listeners and the general config, all of which
+	// start / stop / reload replace. Queries take it shared and the
+	// lifecycle takes it exclusively, so none of them iterates a table
+	// while it is being rebuilt - a concurrent map read and write is a
+	// fatal Go error that no recover can catch. Handlers must never take
+	// lifecycleMu while holding it.
+	stateMu sync.RWMutex
+	running bool
 	// TUN file descriptor handed over by the platform VPN service (Android
 	// VpnService, iOS packet tunnel); 0 when the core runs without TUN.
 	// Remembered so a profile reload keeps the tunnel up.
@@ -131,6 +139,8 @@ func applyKlashOverrides(raw *config.RawConfig) {
 func startCore(path string, checkPort bool, fd int) (requested, actual int, err error) {
 	lifecycleMu.Lock()
 	defer lifecycleMu.Unlock()
+	stateMu.Lock()
+	defer stateMu.Unlock()
 
 	constant.SetConfig(path)
 	buf, err := readConfig(path)
@@ -196,6 +206,8 @@ func startCore(path string, checkPort bool, fd int) (requested, actual int, err 
 func reloadCore(path string) error {
 	lifecycleMu.Lock()
 	defer lifecycleMu.Unlock()
+	stateMu.Lock()
+	defer stateMu.Unlock()
 
 	buf, err := readConfig(path)
 	if err != nil {
@@ -219,6 +231,8 @@ func reloadCore(path string) error {
 func stopCore() {
 	lifecycleMu.Lock()
 	defer lifecycleMu.Unlock()
+	stateMu.Lock()
+	defer stateMu.Unlock()
 	stopCoreLocked()
 }
 
