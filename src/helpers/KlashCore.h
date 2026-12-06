@@ -52,6 +52,11 @@ class KlashCore : public QObject
     Q_PROPERTY(qint64 totalUp READ totalUp NOTIFY totalTrafficChanged)
     Q_PROPERTY(qint64 totalDown READ totalDown NOTIFY totalTrafficChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
+    // Why the last start failed, empty otherwise. Kept apart from
+    // lastError: select, patch and test failures also write lastError,
+    // and a stale one of those must not turn a merely stopped core into
+    // "start failed"
+    Q_PROPERTY(QString startError READ startError NOTIFY startErrorChanged)
 
 public:
     static KlashCore *instance();
@@ -85,6 +90,7 @@ public:
     qint64 totalUp() const;
     qint64 totalDown() const;
     QString lastError() const;
+    QString startError() const;
 
     // Starts the core as a local proxy (desktop, or mobile without VPN)
     Q_INVOKABLE void startCore();
@@ -117,6 +123,8 @@ public:
     // Proxy snapshot shared by the proxy models; refreshProxies() re-reads
     // it from the core and emits proxiesChanged only when it changed
     Q_INVOKABLE void refreshProxies();
+    // Re-reads the running core's general config (Ctrl+R on Settings)
+    Q_INVOKABLE void refreshGeneral();
     const QVector<KlashProxy> &proxies() const;
     // nullptr when unknown
     const KlashProxy *proxy(const QString &name) const;
@@ -147,9 +155,12 @@ signals:
     void realtimeTrafficChanged();
     void totalTrafficChanged();
     void lastErrorChanged();
+    void startErrorChanged();
     void coreStarted();
     void coreStopped();
     void coreStartFailed(const QString &reason);
+    // The core could not be stopped; it keeps running
+    void coreStopFailed(const QString &reason);
     // The configured mixed port was busy and the core bound another one
     void mixedPortFallback(int requested, int actual);
     void proxiesChanged();
@@ -165,11 +176,16 @@ private:
     void setCoreRunning(bool running);
     void setCoreStarting(bool starting);
     void setLastError(const QString &error);
+    void setStartError(const QString &error);
     void setGeneral(const KlashGeneral &general);
     void patch(const QJsonObject &fields);
     // Re-applies the mode and log level the user picked: they outlive core
     // restarts and can be chosen before the core runs
     void applyPreferences();
+    // Records a patchable setting (ports, ipv6, allowLan, bind address) as
+    // a preference: applied to the running core right away, and to every
+    // later start, so changes made while stopped are not lost
+    void setPreference(const QString &field, const QVariant &value);
     void updateTraffic();
     void applySystemProxyForState();
     void setSystemProxyDirty(bool dirty);
@@ -190,8 +206,13 @@ private:
     bool m_startCoreAtLaunch = true;
     int m_preferredMode = -1; // -1: follow the profile
     int m_preferredLogLevel = -1; // -1: follow the profile
+    // Patchable settings the user picked, by config field name; the getters
+    // read them ahead of the core's state, and applyPreferences() patches
+    // them into every start
+    QVariantMap m_pendingSettings;
     KlashTraffic m_traffic;
     QString m_lastError;
+    QString m_startError;
 
     QVector<KlashProxy> m_proxies;
     QHash<QString, int> m_proxyIndex;

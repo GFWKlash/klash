@@ -18,6 +18,12 @@ Maui.Page
 {
     id: control
 
+    // Keyboard hooks (docs/UX.md §3.6), driven by the main window shortcuts
+    function refresh()
+    {
+        Klash.Profiles.reload()
+    }
+
 
     headBar.leftContent: NarrowNavMenu {}
 
@@ -34,6 +40,7 @@ Maui.Page
             icon.name: "list-add"
             text: i18n("Add URL")
             display: control.width < Kirigami.Units.gridUnit * 24 ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon
+            enabled: !Klash.Profiles.fetching
             ToolTip.visible: hovered
             ToolTip.delay: Maui.Style.units.toolTipDelay
             ToolTip.text: text
@@ -45,6 +52,7 @@ Maui.Page
             icon.name: "document-open"
             text: i18n("Import file")
             display: control.width < Kirigami.Units.gridUnit * 24 ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon
+            enabled: !Klash.Profiles.fetching
             ToolTip.visible: hovered
             ToolTip.delay: Maui.Style.units.toolTipDelay
             ToolTip.text: text
@@ -66,7 +74,10 @@ Maui.Page
         id: _urlPopup
         anchors.centerIn: Overlay.overlay
         width: Math.min(parent ? parent.width * 0.8 : 500, 500)
-        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        // A download in flight must not be dismissed into nowhere: its
+        // outcome lands on this popup's error label or closes it
+        closePolicy: Klash.Profiles.fetching ? Popup.NoAutoClose
+                                             : Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
         ColumnLayout
         {
@@ -96,10 +107,10 @@ Maui.Page
             Label
             {
                 Layout.fillWidth: true
-                visible: Klash.KlashCore.lastError.length > 0
+                visible: Klash.Profiles.lastError.length > 0
                 color: Klash.KlashTheme.errorColor
                 wrapMode: Text.WrapAnywhere
-                text: Klash.KlashCore.lastError
+                text: Klash.Profiles.lastError
             }
 
             RowLayout
@@ -109,22 +120,34 @@ Maui.Page
                 Button
                 {
                     text: i18n("Cancel")
+                    enabled: !Klash.Profiles.fetching
                     onClicked: _urlPopup.close()
                 }
 
                 Button
                 {
-                    text: i18n("Import")
-                    enabled: _urlField.text.length > 0
-                    onClicked:
-                    {
-                        Klash.Profiles.importFromUrl(_urlField.text.trim(), _nameField.text.trim())
-                        _urlField.clear()
-                        _nameField.clear()
-                        _urlPopup.close()
-                    }
+                    // The popup stays up until the outcome is in: a failure
+                    // keeps the URL for a retry instead of asking the user
+                    // to retype a token-bearing link
+                    text: Klash.Profiles.fetching ? i18n("Downloading…") : i18n("Import")
+                    enabled: _urlField.text.length > 0 && !Klash.Profiles.fetching
+                    onClicked: Klash.Profiles.importFromUrl(_urlField.text.trim(), _nameField.text.trim())
                 }
             }
+        }
+    }
+
+    // Close the import popup only when the import has landed; an error
+    // leaves it open with the reason in the label above
+    Connections
+    {
+        target: Klash.Profiles
+
+        function onProfileImported(id)
+        {
+            _urlField.clear()
+            _nameField.clear()
+            _urlPopup.close()
         }
     }
 
@@ -171,11 +194,11 @@ Maui.Page
             Label
             {
                 x: Maui.Style.space.big
-                visible: Klash.KlashCore.lastError.length > 0
+                visible: Klash.Profiles.lastError.length > 0
                 color: Klash.KlashTheme.errorColor
                 width: parent.width - Maui.Style.space.big * 2
                 wrapMode: Text.WrapAnywhere
-                text: Klash.KlashCore.lastError
+                text: Klash.Profiles.lastError
             }
         }
 
@@ -227,6 +250,7 @@ Maui.Page
             {
                 visible: _profileDelegate.modelData.source.startsWith("http")
                 text: i18n("Update")
+                enabled: !Klash.Profiles.fetching
                 onClicked: Klash.Profiles.updateProfile(_profileDelegate.modelData.id)
             }
 

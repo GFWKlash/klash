@@ -104,9 +104,11 @@ KlashStartResult KlashCoreClient::start(const QString &configFile, bool checkPor
     return result;
 }
 
-void KlashCoreClient::stop() const
+QString KlashCoreClient::stop() const
 {
-    call(QStringLiteral("core.stop"));
+    QString error;
+    call(QStringLiteral("core.stop"), {}, &error);
+    return error;
 }
 
 QString KlashCoreClient::reload(const QString &configFile) const

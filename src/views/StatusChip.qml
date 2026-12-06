@@ -21,7 +21,10 @@ AbstractButton
 {
     id: control
 
-    readonly property bool coreFailed: Klash.KlashCore.lastError.length > 0
+    // startError, not lastError: select, patch and test failures also write
+    // the latter, and a stale one of those must not call a stopped core a
+    // failed start
+    readonly property bool coreFailed: Klash.KlashCore.startError.length > 0
                                        && !Klash.KlashCore.coreRunning
 
     readonly property color stateColor: Klash.KlashCore.coreRunning ? Klash.KlashTheme.successColor

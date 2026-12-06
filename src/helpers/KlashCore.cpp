@@ -63,6 +63,7 @@ KlashCore::KlashCore(QObject *parent)
     m_systemProxyFollowsCore = settings.value(QStringLiteral("gui/systemProxyFollowsCore"), false).toBool();
     m_preferredMode = settings.value(QStringLiteral("core/mode"), -1).toInt();
     m_preferredLogLevel = settings.value(QStringLiteral("core/logLevel"), -1).toInt();
+    m_pendingSettings = settings.value(QStringLiteral("core/patch")).toMap();
 
 #if defined(Q_OS_MACOS)
     m_systemProxyHelper = new MacOSDesktopProxyHelper();
@@ -155,41 +156,75 @@ int KlashCore::mode() const
 
 int KlashCore::mixedPort() const
 {
+    // A setting the user picked (possibly while the core was stopped)
+    // stands until the core has applied it
+    const QVariant pending = m_pendingSettings.value(QStringLiteral("mixedPort"));
+    if (pending.isValid()) {
+        return pending.toInt();
+    }
     return m_general.mixedPort;
 }
 
 int KlashCore::httpPort() const
 {
+    const QVariant pending = m_pendingSettings.value(QStringLiteral("httpPort"));
+    if (pending.isValid()) {
+        return pending.toInt();
+    }
     return m_general.httpPort;
 }
 
 int KlashCore::socksPort() const
 {
+    const QVariant pending = m_pendingSettings.value(QStringLiteral("socksPort"));
+    if (pending.isValid()) {
+        return pending.toInt();
+    }
     return m_general.socksPort;
 }
 
 int KlashCore::redirPort() const
 {
+    const QVariant pending = m_pendingSettings.value(QStringLiteral("redirPort"));
+    if (pending.isValid()) {
+        return pending.toInt();
+    }
     return m_general.redirPort;
 }
 
 int KlashCore::tproxyPort() const
 {
+    const QVariant pending = m_pendingSettings.value(QStringLiteral("tproxyPort"));
+    if (pending.isValid()) {
+        return pending.toInt();
+    }
     return m_general.tproxyPort;
 }
 
 bool KlashCore::ipv6() const
 {
+    const QVariant pending = m_pendingSettings.value(QStringLiteral("ipv6"));
+    if (pending.isValid()) {
+        return pending.toBool();
+    }
     return m_general.ipv6;
 }
 
 bool KlashCore::allowLan() const
 {
+    const QVariant pending = m_pendingSettings.value(QStringLiteral("allowLan"));
+    if (pending.isValid()) {
+        return pending.toBool();
+    }
     return m_general.allowLan;
 }
 
 QString KlashCore::boundAddress() const
 {
+    const QVariant pending = m_pendingSettings.value(QStringLiteral("bindAddress"));
+    if (pending.isValid()) {
+        return pending.toString();
+    }
     return m_general.bindAddress;
 }
 
@@ -245,6 +280,20 @@ qint64 KlashCore::totalDown() const
 QString KlashCore::lastError() const
 {
     return m_lastError;
+}
+
+QString KlashCore::startError() const
+{
+    return m_startError;
+}
+
+void KlashCore::setStartError(const QString &error)
+{
+    if (m_startError == error) {
+        return;
+    }
+    m_startError = error;
+    Q_EMIT startErrorChanged();
 }
 
 void KlashCore::setCoreRunning(bool running)
@@ -353,6 +402,7 @@ void KlashCore::start(int tunFd)
 
     setCoreStarting(true);
     setLastError({});
+    setStartError({});
 
     // Snapshot the config choice on the GUI thread; the worker must not
     // read members the GUI thread can change meanwhile
@@ -374,6 +424,7 @@ void KlashCore::start(int tunFd)
                 setCoreStarting(false);
                 if (!result.error.isEmpty()) {
                     setLastError(result.error);
+                    setStartError(result.error);
                     Q_EMIT coreStartFailed(result.error);
                     return;
                 }
@@ -406,12 +457,21 @@ void KlashCore::stopCore()
     setCoreStarting(true);
 
     (void)QtConcurrent::run([this]() {
-        client()->stop();
+        const QString error = client()->stop();
 
         QMetaObject::invokeMethod(
             this,
-            [this]() {
+            [this, error]() {
                 setCoreStarting(false);
+                if (!error.isEmpty()) {
+                    // A failed stop leaves the core running: keep the state
+                    // that says so instead of reporting a stop that never
+                    // happened
+                    setLastError(error);
+                    Q_EMIT coreStopFailed(error);
+                    return;
+                }
+
                 m_tunActive = false;
                 setCoreRunning(false);
                 m_trafficTimer.stop();
@@ -420,6 +480,11 @@ void KlashCore::stopCore()
                 m_traffic.down = 0;
                 Q_EMIT realtimeTrafficChanged();
                 setProxies({});
+
+                // A deliberate stop is not a failure: neither a start error
+                // nor anything else the core reported stays on show
+                setLastError({});
+                setStartError({});
 
                 Q_EMIT coreStopped();
             },
@@ -431,6 +496,7 @@ void KlashCore::attachRunningCore(bool tun)
 {
     setCoreStarting(false);
     setLastError({});
+    setStartError({});
     setGeneral(client()->general());
     m_tunActive = tun;
     // refreshProxies only reads from a running core: mark it first
@@ -454,6 +520,7 @@ void KlashCore::detachCore()
     m_traffic.down = 0;
     Q_EMIT realtimeTrafficChanged();
     setProxies({});
+    setStartError({});
     Q_EMIT coreStopped();
 }
 
@@ -498,14 +565,51 @@ void KlashCore::applyPreferences()
     if (m_preferredLogLevel >= 0 && m_preferredLogLevel != m_general.logLevel) {
         fields.insert(QStringLiteral("logLevel"), m_preferredLogLevel);
     }
+    // The patchable settings, where they differ from what the profile
+    // brought in
+    const auto runningValue = [this](const QString &field) -> QJsonValue {
+        if (field == QLatin1String("mixedPort")) return m_general.mixedPort;
+        if (field == QLatin1String("httpPort")) return m_general.httpPort;
+        if (field == QLatin1String("socksPort")) return m_general.socksPort;
+        if (field == QLatin1String("redirPort")) return m_general.redirPort;
+        if (field == QLatin1String("tproxyPort")) return m_general.tproxyPort;
+        if (field == QLatin1String("ipv6")) return m_general.ipv6;
+        if (field == QLatin1String("allowLan")) return m_general.allowLan;
+        if (field == QLatin1String("bindAddress")) return m_general.bindAddress;
+        return {};
+    };
+    for (auto it = m_pendingSettings.constBegin(); it != m_pendingSettings.constEnd(); ++it) {
+        if (runningValue(it.key()) != QJsonValue::fromVariant(it.value())) {
+            fields.insert(it.key(), QJsonValue::fromVariant(it.value()));
+        }
+    }
     if (!fields.isEmpty()) {
         patch(fields);
     }
 }
 
+void KlashCore::setPreference(const QString &field, const QVariant &value)
+{
+    m_pendingSettings.insert(field, value);
+    QSettings settings;
+    settings.setValue(QStringLiteral("core/patch"), m_pendingSettings);
+
+    if (m_coreRunning) {
+        patch({{field, QJsonValue::fromVariant(value)}});
+        return;
+    }
+    // No core to patch: the getters read the pending value, and the
+    // controls bound to them follow
+    if (field.endsWith(QLatin1String("Port"))) {
+        Q_EMIT portsChanged();
+    } else {
+        Q_EMIT coreSettingsChanged();
+    }
+}
+
 void KlashCore::setMixedPort(int port)
 {
-    patch({{QStringLiteral("mixedPort"), port}});
+    setPreference(QStringLiteral("mixedPort"), port);
     // The OS proxy must follow the new port
     if (m_systemProxyActive) {
         applySystemProxy();
@@ -514,37 +618,37 @@ void KlashCore::setMixedPort(int port)
 
 void KlashCore::setHttpPort(int port)
 {
-    patch({{QStringLiteral("httpPort"), port}});
+    setPreference(QStringLiteral("httpPort"), port);
 }
 
 void KlashCore::setSocksPort(int port)
 {
-    patch({{QStringLiteral("socksPort"), port}});
+    setPreference(QStringLiteral("socksPort"), port);
 }
 
 void KlashCore::setRedirPort(int port)
 {
-    patch({{QStringLiteral("redirPort"), port}});
+    setPreference(QStringLiteral("redirPort"), port);
 }
 
 void KlashCore::setTproxyPort(int port)
 {
-    patch({{QStringLiteral("tproxyPort"), port}});
+    setPreference(QStringLiteral("tproxyPort"), port);
 }
 
 void KlashCore::setIpv6(bool enabled)
 {
-    patch({{QStringLiteral("ipv6"), enabled}});
+    setPreference(QStringLiteral("ipv6"), enabled);
 }
 
 void KlashCore::setAllowLan(bool allowed)
 {
-    patch({{QStringLiteral("allowLan"), allowed}});
+    setPreference(QStringLiteral("allowLan"), allowed);
 }
 
 void KlashCore::setBoundAddress(const QString &address)
 {
-    patch({{QStringLiteral("bindAddress"), address}});
+    setPreference(QStringLiteral("bindAddress"), address);
 }
 
 void KlashCore::setLogLevel(int level)
@@ -678,6 +782,13 @@ void KlashCore::setProxies(const QVector<KlashProxy> &proxies)
 void KlashCore::refreshProxies()
 {
     setProxies(m_coreRunning ? client()->proxies() : QVector<KlashProxy>{});
+}
+
+void KlashCore::refreshGeneral()
+{
+    if (m_coreRunning) {
+        setGeneral(client()->general());
+    }
 }
 
 bool KlashCore::selectProxy(const QString &group, const QString &name)

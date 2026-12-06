@@ -207,11 +207,11 @@ Pane
 
         Label
         {
-            visible: Klash.KlashCore.lastError.length > 0
+            visible: Klash.Profiles.lastError.length > 0
             color: Klash.KlashTheme.errorColor
             Layout.fillWidth: true
             wrapMode: Text.WrapAnywhere
-            text: Klash.KlashCore.lastError
+            text: Klash.Profiles.lastError
         }
     }
 

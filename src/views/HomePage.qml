@@ -17,9 +17,18 @@ Maui.Page
     id: control
 
     // Red only for a failed start: a core the user stopped is not an
-    // error. The status chip in the head bar uses the same rule.
-    readonly property bool coreFailed: Klash.KlashCore.lastError.length > 0
+    // error. The status chip in the head bar uses the same rule, and
+    // reads the same startError - lastError also carries select, patch
+    // and test failures, which are no failed start
+    readonly property bool coreFailed: Klash.KlashCore.startError.length > 0
                                        && !Klash.KlashCore.coreRunning
+
+    // Keyboard hooks (docs/UX.md §3.6), driven by the main window shortcuts
+    function refresh()
+    {
+        Klash.KlashCore.refreshProxies()
+        Klash.KlashCore.refreshGeneral()
+    }
 
     headBar.leftContent: NarrowNavMenu {}
 

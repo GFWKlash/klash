@@ -141,7 +141,8 @@ public:
     QString init(const QString &homeDir, QString *configPath = nullptr) const;
     QString version() const;
     KlashStartResult start(const QString &configFile, bool checkPort, int tunFd = 0) const;
-    void stop() const;
+    // Returns the error; a failed stop leaves the core running
+    QString stop() const;
     QString reload(const QString &configFile) const;
 
     // Resolvers used for "system" DNS (Android; a no-op elsewhere)

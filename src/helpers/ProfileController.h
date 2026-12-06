@@ -22,6 +22,11 @@ class ProfileController : public QObject
 
     Q_PROPERTY(QVariantList profiles READ profiles NOTIFY profilesChanged)
     Q_PROPERTY(QString activeProfile READ activeProfile NOTIFY profilesChanged)
+    // The last import / update / activation failure, for the inline error
+    // on the Profiles page; cleared by the next successful operation
+    Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
+    // True while a subscription download is in flight (docs/UX.md §3.4)
+    Q_PROPERTY(bool fetching READ fetching NOTIFY fetchingChanged)
 
 public:
     static ProfileController *instance();
@@ -29,7 +34,11 @@ public:
     QVariantList profiles() const;
     QString activeProfile() const;
     QString activeProfilePath() const;
+    QString lastError() const;
+    bool fetching() const;
 
+    // Re-reads the profile index from disk (Ctrl+R on the Profiles page)
+    Q_INVOKABLE void reload();
     Q_INVOKABLE void importFromUrl(const QString &url, const QString &name);
     Q_INVOKABLE void importFromFile(const QString &path, const QString &name);
     // Hot-switches the running core to the profile; records it as active
@@ -40,6 +49,8 @@ public:
 
 signals:
     void profilesChanged();
+    void lastErrorChanged();
+    void fetchingChanged();
     void profileActivated(const QString &id);
     void profileImported(const QString &id);
     void profileError(const QString &message);
@@ -50,7 +61,7 @@ private:
     QString profilesDir() const;
     QString indexPath() const;
     void loadIndex();
-    void saveIndex() const;
+    bool saveIndex();
     void addProfile(const QString &name, const QString &source,
                     const QString &content, const QVariantMap &userInfo);
     bool verifyContent(const QByteArray &content);
@@ -58,8 +69,11 @@ private:
     bool reloadRunningCore(const QString &path);
     QVariantMap findProfile(const QString &id) const;
     void fetchUrl(const QString &id, const QString &url, const QString &name);
-
+    void setError(const QString &message);
+    void setFetching(bool fetching);
     QVariantList m_profiles;
     QString m_activeId;
+    QString m_lastError;
+    bool m_fetching = false;
     QNetworkAccessManager m_nam;
 };

@@ -271,15 +271,25 @@ Maui.ApplicationWindow
     Snackbar
     {
         id: _snackbar
+
+        // The shortcut an error carries: the core's own log, in the Data
+        // page's Logs tab (docs/UX.md §3.2)
+        onActioned:
+        {
+            root.initialDataTab = 1
+            root.openPage(3)
+        }
     }
 
     function notify(message)
     {
+        _snackbar.actionText = ""
         _snackbar.show(message)
     }
 
     function notifyError(message)
     {
+        _snackbar.actionText = i18n("View logs")
         _snackbar.showError(message)
     }
 
@@ -313,6 +323,11 @@ Maui.ApplicationWindow
         target: Klash.KlashCore
 
         function onCoreStartFailed(reason)
+        {
+            root.notifyError(reason)
+        }
+
+        function onCoreStopFailed(reason)
         {
             root.notifyError(reason)
         }

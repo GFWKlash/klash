@@ -6,12 +6,15 @@
 
 #include "ProfileController.h"
 
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QSaveFile>
+#include <memory>
+
 #include <QDateTime>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
-#include <QJsonArray>
-#include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -55,6 +58,46 @@ ProfileController *ProfileController::instance()
     return &controller;
 }
 
+QString ProfileController::lastError() const
+{
+    return m_lastError;
+}
+
+bool ProfileController::fetching() const
+{
+    return m_fetching;
+}
+
+void ProfileController::setFetching(bool fetching)
+{
+    if (m_fetching == fetching) {
+        return;
+    }
+    m_fetching = fetching;
+    Q_EMIT fetchingChanged();
+}
+
+// Re-reads the profile index from disk (Ctrl+R on the Profiles page)
+void ProfileController::reload()
+{
+    loadIndex();
+    Q_EMIT profilesChanged();
+}
+
+// Stores the failure for the Profiles page's inline error and surfaces it
+// through the snackbar in the same stroke
+void ProfileController::setError(const QString &message)
+{
+    if (m_lastError == message) {
+        return;
+    }
+    m_lastError = message;
+    Q_EMIT lastErrorChanged();
+    if (!message.isEmpty()) {
+        Q_EMIT profileError(message);
+    }
+}
+
 QString ProfileController::profilesDir() const
 {
     return KlashPaths::profilesDir();
@@ -83,7 +126,7 @@ void ProfileController::loadIndex()
     }
 }
 
-void ProfileController::saveIndex() const
+bool ProfileController::saveIndex()
 {
     QJsonArray entries;
     for (const QVariant &v : m_profiles) {
@@ -94,11 +137,20 @@ void ProfileController::saveIndex() const
     root.insert(QStringLiteral("active"), m_activeId);
     root.insert(QStringLiteral("profiles"), entries);
 
-    QFile file(indexPath());
+    // QSaveFile writes a temporary file and renames it into place on
+    // commit: a crash mid-write must not leave an empty or half-written
+    // index behind, which would read as "all profiles gone"
+    QSaveFile file(indexPath());
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        return;
+        setError(QStringLiteral("cannot write %1").arg(indexPath()));
+        return false;
     }
     file.write(QJsonDocument(QJsonObject{root}).toJson());
+    if (!file.commit()) {
+        setError(QStringLiteral("cannot write %1").arg(indexPath()));
+        return false;
+    }
+    return true;
 }
 
 QVariantList ProfileController::profiles() const
@@ -135,7 +187,7 @@ bool ProfileController::verifyContent(const QByteArray &content)
 {
     const QString error = KlashCoreClient::instance()->verify(content);
     if (!error.isEmpty()) {
-        Q_EMIT profileError(error);
+        setError(error);
         return false;
     }
     return true;
@@ -154,7 +206,7 @@ void ProfileController::addProfile(const QString &name, const QString &source,
         // profile is activated below (clashUpdateConfig reads it back)
         QFile file(profilesDir() + "/" + fileName);
         if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-            Q_EMIT profileError(QStringLiteral("cannot write profile file"));
+            setError(QStringLiteral("cannot write profile file"));
             return;
         }
         file.write(content.toUtf8());
@@ -177,7 +229,12 @@ void ProfileController::addProfile(const QString &name, const QString &source,
     saveIndex();
     Q_EMIT profilesChanged();
 
-    activate(id);
+    // A first profile becomes active right away; a later import must not
+    // silently switch the running core over to itself
+    if (m_activeId.isEmpty()) {
+        activate(id);
+    }
+    setError({});
     Q_EMIT profileImported(id);
 }
 
@@ -185,7 +242,7 @@ void ProfileController::importFromFile(const QString &path, const QString &name)
 {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
-        Q_EMIT profileError(QStringLiteral("cannot read %1").arg(path));
+        setError(QStringLiteral("cannot read %1").arg(path));
         return;
     }
     const QString content = QString::fromUtf8(file.readAll());
@@ -200,64 +257,59 @@ void ProfileController::importFromFile(const QString &path, const QString &name)
                {});
 }
 
-void ProfileController::importFromUrl(const QString &url, const QString &name)
+// Downloads a subscription. id empty imports a new profile from it; a
+// profile id refreshes that entry's content. Both entry points used to
+// carry a copy of this each.
+void ProfileController::fetchUrl(const QString &id, const QString &url, const QString &name)
 {
     QNetworkRequest request{QUrl(url)};
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                          QNetworkRequest::NoLessSafeRedirectPolicy);
+    // Subscription servers serve different content per client; name
+    // ourselves instead of staying silent
+    request.setRawHeader(QByteArrayLiteral("User-Agent"), QByteArrayLiteral("klash"));
+    // A subscription that never answers must not leave the row busy for
+    // ever (docs/UX.md §3.4)
+    request.setTransferTimeout(30 * 1000);
     QNetworkReply *reply = m_nam.get(request);
+    setFetching(true);
 
-    QObject::connect(reply, &QNetworkReply::finished, this, [this, reply, url, name]() {
-        reply->deleteLater();
-        if (reply->error() != QNetworkReply::NoError) {
-            Q_EMIT profileError(reply->errorString());
-            return;
+    // The body is bounded: a broken or hostile server must not grow the
+    // buffer without end
+    auto buffer = std::make_shared<QByteArray>();
+    constexpr qint64 maxBytes = 32 * 1024 * 1024;
+    // maxBytes is constexpr: usable in the lambda without capturing it
+    QObject::connect(reply, &QNetworkReply::readyRead, reply, [reply, buffer]() {
+        *buffer += reply->readAll();
+        if (buffer->size() > maxBytes) {
+            reply->abort(); // finished reports OperationCanceledError
         }
-
-        const QString content = QString::fromUtf8(reply->readAll());
-        if (!verifyContent(content.toUtf8())) {
-            return;
-        }
-
-        const QVariantMap userInfo = parseSubscriptionUserInfo(
-            reply->rawHeader(QByteArrayLiteral("subscription-userinfo")));
-
-        QString profileName = name;
-        if (profileName.isEmpty()) {
-            profileName = QUrl(url).host();
-        }
-
-        addProfile(profileName, url, content, userInfo);
     });
-}
 
-void ProfileController::updateProfile(const QString &id)
-{
-    const QVariantMap profile = findProfile(id);
-    const QString source = profile.value(QStringLiteral("source")).toString();
-    if (profile.isEmpty() || !source.startsWith(QStringLiteral("http"))) {
-        return;
-    }
-
-    QNetworkRequest request{QUrl(source)};
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
-                         QNetworkRequest::NoLessSafeRedirectPolicy);
-    QNetworkReply *reply = m_nam.get(request);
-
-    QObject::connect(reply, &QNetworkReply::finished, this, [this, reply, id]() {
+    QObject::connect(reply, &QNetworkReply::finished, this, [this, reply, buffer, id, url, name]() {
         reply->deleteLater();
+        setFetching(false);
         if (reply->error() != QNetworkReply::NoError) {
-            Q_EMIT profileError(reply->errorString());
+            setError(reply->errorString());
             return;
         }
 
-        const QString content = QString::fromUtf8(reply->readAll());
+        const QString content = QString::fromUtf8(*buffer);
         if (!verifyContent(content.toUtf8())) {
             return;
         }
 
         const QVariantMap userInfo = parseSubscriptionUserInfo(
             reply->rawHeader(QByteArrayLiteral("subscription-userinfo")));
+
+        if (id.isEmpty()) {
+            QString profileName = name;
+            if (profileName.isEmpty()) {
+                profileName = QUrl(url).host();
+            }
+            addProfile(profileName, url, content, userInfo);
+            return;
+        }
 
         for (int i = 0; i < m_profiles.size(); ++i) {
             QVariantMap p = m_profiles.at(i).toMap();
@@ -270,7 +322,7 @@ void ProfileController::updateProfile(const QString &id)
                 // Scoped so the file is flushed before the core reads it
                 QFile file(path);
                 if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-                    Q_EMIT profileError(QStringLiteral("cannot write profile file"));
+                    setError(QStringLiteral("cannot write profile file"));
                     return;
                 }
                 file.write(content.toUtf8());
@@ -287,6 +339,7 @@ void ProfileController::updateProfile(const QString &id)
             p.insert(QStringLiteral("total"), userInfo.value(QStringLiteral("total"), QStringLiteral("0")).toLongLong());
             p.insert(QStringLiteral("expire"), userInfo.value(QStringLiteral("expire"), QStringLiteral("0")).toLongLong());
             m_profiles.replace(i, p);
+            setError({});
             break;
         }
 
@@ -295,11 +348,27 @@ void ProfileController::updateProfile(const QString &id)
     });
 }
 
+void ProfileController::importFromUrl(const QString &url, const QString &name)
+{
+    fetchUrl(QString(), url, name);
+}
+
+void ProfileController::updateProfile(const QString &id)
+{
+    const QVariantMap profile = findProfile(id);
+    const QString source = profile.value(QStringLiteral("source")).toString();
+    if (profile.isEmpty() || !source.startsWith(QStringLiteral("http"))) {
+        return;
+    }
+
+    fetchUrl(id, source, {});
+}
+
 bool ProfileController::reloadRunningCore(const QString &path)
 {
     const QString error = KlashCore::instance()->reloadConfig(path);
     if (!error.isEmpty()) {
-        Q_EMIT profileError(error);
+        setError(error);
         return false;
     }
     return true;
@@ -326,6 +395,7 @@ bool ProfileController::activate(const QString &id)
     saveIndex();
     Q_EMIT profilesChanged();
     Q_EMIT profileActivated(id);
+    setError({});
     return true;
 }
 
