@@ -67,6 +67,12 @@ Maui.Page
             // Drilled into a group on a narrow page: back to the groups
             visible: !control.twoPanes && control.currentGroup.length > 0
             icon.name: "go-previous"
+            text: i18n("Back to the groups")
+            display: AbstractButton.IconOnly
+            Accessible.name: text
+            ToolTip.visible: hovered
+            ToolTip.delay: Maui.Style.units.toolTipDelay
+            ToolTip.text: text
             onClicked: control.currentGroup = ""
         }
     ]
@@ -130,13 +136,19 @@ Maui.Page
     // ---- Streaming group delay test (docs/UX.md §3.4) ----
     // Fire single-node tests with a bounded in-flight window instead of the
     // blocking whole-group call, so badges fill in as results arrive.
+    //
+    // `_testing` is a plain bool set and cleared by hand, not a binding on
+    // the queue: shifting names off a var array in place never notifies,
+    // and a `testing: _testQueue.length > 0` binding held true for ever
+    // after the first run, wedging the button.
     property var _testQueue: []
+    property string _testGroup: ""
     property int _testTotal: 0
     property int _testDone: 0
     property int _inFlight: 0
-    property bool _refreshScheduled: false
+    property bool _testing: false
 
-    readonly property bool testing: _testQueue.length > 0
+    readonly property bool testing: _testing
 
     function startGroupTest()
     {
@@ -144,10 +156,27 @@ Maui.Page
             return
 
         _testQueue = _membersModel.memberNames()
+        _testGroup = control.currentGroup
         _testTotal = _testQueue.length
         _testDone = 0
+        _testing = true
         _pump()
     }
+
+    // Drops a run in progress: the queue goes, the results still in flight
+    // land without counting towards anything
+    function _abortGroupTest()
+    {
+        _testQueue = []
+        _testGroup = ""
+        _testTotal = 0
+        _testDone = 0
+        _testing = false
+    }
+
+    onCurrentGroupChanged: control._abortGroupTest()
+
+    onVisibleChanged: if (visible) control.forceActiveFocus()
 
     function _pump()
     {
@@ -159,53 +188,41 @@ Maui.Page
         }
     }
 
-    function _scheduleRefresh()
-    {
-        // Throttle full model resets to one per frame
-        if (_refreshScheduled)
-            return
-        _refreshScheduled = true
-        Qt.callLater(function () {
-            _refreshScheduled = false
-            _membersModel.refresh()
-            _groupsModel.refresh()
-        })
-    }
-
+    // The models follow KlashCore's snapshot on their own (both connect to
+    // proxiesChanged), so results need no re-read of the whole proxy list;
+    // only the accounting and the pump happen here.
     Connections
     {
         target: Klash.KlashCore
 
-        function onCoreStarted()
+        function onCoreStopped()
         {
-            _groupsModel.refresh()
-            _membersModel.refresh()
-        }
-
-        function onProxiesChanged()
-        {
-            _groupsModel.refresh()
-            _membersModel.refresh()
+            control._abortGroupTest()
         }
 
         // Legacy hook: the mobile pages still use the blocking group test
         function onGroupTested(group)
         {
-            _groupsModel.refresh()
             if (group === control.currentGroup)
                 _membersModel.refresh()
         }
 
         function onProxyTested(name)
         {
-            _inFlight--
-            _testDone++
-            _scheduleRefresh()
+            // Never negative: a run aborted mid-flight leaves decrements
+            // owed by results that were already in the air
+            _inFlight = Math.max(0, _inFlight - 1)
+            // Only a run in progress counts results; stragglers of an
+            // aborted one land after it is gone
+            if (control._testGroup.length > 0)
+                _testDone++
             _pump()
 
-            if (control._testQueue.length === 0 && control._inFlight === 0)
+            if (control._testGroup.length > 0 && control._testQueue.length === 0 && control._inFlight === 0)
             {
-                root.notify(i18n("Delay test finished for %1").arg(control.currentGroup))
+                root.notify(i18n("Delay test finished for %1").arg(control._testGroup))
+                _testing = false
+                _testGroup = ""
             }
         }
     }
@@ -421,6 +438,37 @@ Maui.Page
                         {
                             if (!Klash.KlashCore.selectProxy(control.currentGroup, model.name))
                                 root.notifyError(i18n("Failed to select %1").arg(model.name))
+                        }
+
+                        // Node actions (docs/UX.md §4.2): a right click on
+                        // the desktop
+                        TapHandler
+                        {
+                            acceptedButtons: Qt.RightButton
+                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                            onTapped: _nodeMenu.popup()
+                        }
+
+                        Menu
+                        {
+                            id: _nodeMenu
+
+                            MenuItem
+                            {
+                                text: i18n("Test this node")
+                                enabled: Klash.KlashCore.coreRunning
+                                onTriggered: Klash.KlashCore.testProxy(_memberDelegate.model.name)
+                            }
+
+                            MenuItem
+                            {
+                                text: i18n("Copy name")
+                                onTriggered:
+                                {
+                                    Klash.KlashTheme.copyToClipboard(_memberDelegate.model.name)
+                                    root.notify(i18n("Name copied to the clipboard"))
+                                }
+                            }
                         }
                     }
                 }
