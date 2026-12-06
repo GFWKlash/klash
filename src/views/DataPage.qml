@@ -25,6 +25,7 @@ Maui.Page
     function refresh()
     {
         _rulesModel.refresh()
+        _connectionsModel.refresh()
     }
 
     function focusSearch()
@@ -244,10 +245,17 @@ Maui.Page
                                 ToolButton
                                 {
                                     icon.name: "dialog-close"
+                                    // Icon-only on screen, named for
+                                    // assistive technology (docs/UX.md §4.4)
+                                    text: i18n("Close connection")
+                                    display: AbstractButton.IconOnly
+                                    Accessible.name: text
                                     onClicked:
                                     {
-                                        _connectionsModel.closeConnection(model.id)
-                                        root.notify(i18n("Connection closed"))
+                                        if (_connectionsModel.closeConnection(model.id))
+                                            root.notify(i18n("Connection closed"))
+                                        else
+                                            root.notifyError(i18n("Failed to close the connection"))
                                     }
                                 }
                             }

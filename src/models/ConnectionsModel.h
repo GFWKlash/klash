@@ -48,7 +48,8 @@ public:
     void setPolling(bool polling);
 
     Q_INVOKABLE void refresh();
-    Q_INVOKABLE void closeConnection(const QString &id);
+    // Returns false when the core could not close it
+    Q_INVOKABLE bool closeConnection(const QString &id);
     Q_INVOKABLE void closeAll();
 
     // Merge a new snapshot into the rows (public for tests)

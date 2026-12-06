@@ -59,6 +59,10 @@ Rectangle
     property int edge: Qt.BottomEdge
     // Space to keep clear at the top edge (status bar / notch)
     property real topInset: 0
+    // Optional shortcut beside the message, e.g. "View logs" on an error
+    // (docs/UX.md §3.2); cleared by the next message without one
+    property string actionText: ""
+    signal actioned()
 
     property bool _isError: false
 
@@ -115,9 +119,30 @@ Rectangle
 
         ToolButton
         {
+            visible: control.actionText.length > 0
+            text: control.actionText
+            Accessible.name: text
+            contentItem: Label
+            {
+                text: parent.text
+                color: "#ffffff"
+                font.bold: true
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+            }
+            onClicked:
+            {
+                control.actioned()
+                control.dismiss()
+            }
+        }
+
+        ToolButton
+        {
             visible: control._isError
             // U+00D7 is in every UI font (Roboto, SF); U+2715 is not
             text: "×"
+            Accessible.name: qsTr("Dismiss")
             contentItem: Label
             {
                 text: parent.text

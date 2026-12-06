@@ -159,6 +159,12 @@ bool StringSortFilterProxyModel::lessThan(const QModelIndex &sourceLeft, const Q
     if (role < 0)
         return QSortFilterProxyModel::lessThan(sourceLeft, sourceRight);
 
+    // An explicit sort() decides the direction; without one, the property
+    // does. Reporting the two as one keeps sortOrder() truthful for whoever
+    // reads it next.
+    const bool ascending = sortColumn() >= 0 ? sortOrder() == Qt::AscendingOrder
+                                             : m_ascendingSort;
+
     const QVariant left = sourceLeft.data(role);
     const QVariant right = sourceRight.data(role);
 
@@ -177,8 +183,8 @@ bool StringSortFilterProxyModel::lessThan(const QModelIndex &sourceLeft, const Q
     }
 
     if (leftOk && rightOk)
-        return m_ascendingSort ? leftNumber < rightNumber : rightNumber < leftNumber;
+        return ascending ? leftNumber < rightNumber : rightNumber < leftNumber;
 
     const int cmp = QString::compare(left.toString(), right.toString(), Qt::CaseInsensitive);
-    return m_ascendingSort ? cmp < 0 : cmp > 0;
+    return ascending ? cmp < 0 : cmp > 0;
 }

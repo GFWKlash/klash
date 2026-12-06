@@ -160,10 +160,16 @@ void ConnectionsModel::merge(const QVector<KlashConnection> &next)
     }
 }
 
-void ConnectionsModel::closeConnection(const QString &id)
+bool ConnectionsModel::closeConnection(const QString &id)
 {
-    KlashCoreClient::instance()->closeConnection(id);
+    // A failed close leaves the connection alive: say so instead of
+    // reporting a success that never happened
+    const QString error = KlashCoreClient::instance()->closeConnection(id);
+    if (!error.isEmpty()) {
+        return false;
+    }
     refresh();
+    return true;
 }
 
 void ConnectionsModel::closeAll()
