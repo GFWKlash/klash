@@ -15,6 +15,33 @@ Maui.Page
 {
     id: control
 
+    // Keyboard hooks (docs/UX.md §3.6), driven by the main window shortcuts
+    function refresh()
+    {
+        Klash.KlashCore.refreshGeneral()
+    }
+
+    // The five inbound ports, for the conflict check below
+    readonly property var ports: [
+        Klash.KlashCore.mixedPort > 0 ? Klash.KlashCore.mixedPort : 7890,
+        Klash.KlashCore.httpPort,
+        Klash.KlashCore.socksPort,
+        Klash.KlashCore.redirPort,
+        Klash.KlashCore.tproxyPort
+    ]
+
+    // True when another row already took this value (docs/UX.md §4.5);
+    // it flags the row without blocking the rest
+    function portConflict(port)
+    {
+        if (port <= 0)
+            return false
+        let taken = 0
+        for (let i = 0; i < ports.length; ++i)
+            if (ports[i] === port)
+                taken++
+        return taken > 1
+    }
 
     headBar.leftContent: NarrowNavMenu {}
 
@@ -53,7 +80,9 @@ Maui.Page
                 SettingRow
                 {
                     label: i18n("Mixed port")
-                    hint: i18n("HTTP + SOCKS combined")
+                    hint: control.portConflict(control.ports[0]) ? i18n("Same as another port")
+                                                                 : i18n("HTTP + SOCKS combined")
+                    hintError: control.portConflict(control.ports[0])
                     SpinBox
                     {
                         from: 1
@@ -74,6 +103,8 @@ Maui.Page
                 SettingRow
                 {
                     label: i18n("HTTP port")
+                    hintError: control.portConflict(control.ports[1])
+                    hint: hintError ? i18n("Same as another port") : ""
                     SpinBox
                     {
                         from: 0
@@ -94,6 +125,8 @@ Maui.Page
                 SettingRow
                 {
                     label: i18n("SOCKS port")
+                    hintError: control.portConflict(control.ports[2])
+                    hint: hintError ? i18n("Same as another port") : ""
                     SpinBox
                     {
                         from: 0
@@ -114,7 +147,9 @@ Maui.Page
                 SettingRow
                 {
                     label: i18n("Redir port")
-                    hint: i18n("Linux transparent proxy (TCP)")
+                    hintError: control.portConflict(control.ports[3])
+                    hint: hintError ? i18n("Same as another port")
+                                    : i18n("Linux transparent proxy (TCP)")
                     SpinBox
                     {
                         from: 0
@@ -135,7 +170,9 @@ Maui.Page
                 SettingRow
                 {
                     label: i18n("TProxy port")
-                    hint: i18n("Linux transparent proxy (TCP + UDP)")
+                    hintError: control.portConflict(control.ports[4])
+                    hint: hintError ? i18n("Same as another port")
+                                    : i18n("Linux transparent proxy (TCP + UDP)")
                     SpinBox
                     {
                         from: 0
@@ -244,6 +281,48 @@ Maui.Page
                         }
                     }
                 }
+
+                SettingRow
+                {
+                    // Motion budget (docs/UX.md §6.5): transitions finish
+                    // instantly while it is on
+                    label: i18n("Reduce motion")
+                    Switch
+                    {
+                        checked: Klash.KlashTheme.reducedMotion
+                        onToggled:
+                        {
+                            Klash.KlashTheme.reducedMotion = checked
+                            root.notify(i18n("Applied"))
+                        }
+                    }
+                }
+            }
+
+            // ---- About (docs/UX.md §4.5) ----
+            Card
+            {
+                title: i18n("About")
+
+                SettingRow
+                {
+                    label: i18n("Version")
+                    hint: Qt.application.version.length > 0
+                          ? Qt.application.version + "  ·  mihomo " + Klash.KlashCore.coreVersion
+                          : "mihomo " + Klash.KlashCore.coreVersion
+                }
+
+                SettingRow
+                {
+                    label: i18n("Source")
+                    hint: "github.com/GFWKlash/klash"
+                }
+
+                SettingRow
+                {
+                    label: i18n("License")
+                    hint: i18n("GPL 3.0 or later")
+                }
             }
 
             Item { Layout.fillHeight: true }
@@ -285,6 +364,8 @@ Maui.Page
 
         property string label: ""
         property string hint: ""
+        // True paints the hint in the error color (port conflict)
+        property bool hintError: false
 
         // Span the card so every control lines up on the right edge;
         // without it each row hugged its own content
@@ -304,7 +385,9 @@ Maui.Page
             {
                 Layout.fillWidth: true
                 visible: _settingRow.hint.length > 0
-                opacity: 0.6
+                opacity: _settingRow.hintError ? 1 : 0.6
+                color: _settingRow.hintError ? _settingRow.Maui.Theme.negativeTextColor
+                                             : _settingRow.Maui.Theme.textColor
                 font.pointSize: Maui.Style.defaultFontSize * 0.85
                 text: _settingRow.hint
             }

@@ -55,6 +55,8 @@ public:
     // (negative) error, never tested (0) unknown (UX §6.2)
     Q_INVOKABLE QColor delayColor(int delay) const;
     Q_INVOKABLE QString formatBytes(qint64 bytes) const;
+    // QML has no clipboard of its own (UX §4.2 node menu)
+    Q_INVOKABLE void copyToClipboard(const QString &text);
 
 signals:
     void reducedMotionChanged();

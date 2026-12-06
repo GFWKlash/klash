@@ -7,6 +7,7 @@
 #include <QLocalSocket>
 #include <QQuickWindow>
 #include <QStandardPaths>
+#include <QThreadPool>
 
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -83,6 +84,9 @@ int main(int argc, char *argv[])
     // The core must be initialised before anything reads its state
     KlashApp::initializeCore();
     const QString qClashVersionString = QStringLiteral("mihomo ") + KlashCore::instance()->coreVersion();
+
+    // Qt.application.version in QML reads this (About card in Settings)
+    QCoreApplication::setApplicationVersion(KLASH_VERSION_STRING);
 
     KAboutData about(QStringLiteral("klash"), i18n("Klash"), KLASH_VERSION_STRING, i18n("A Clash frontend."), KAboutLicense::LGPL_V3, i18n("© 2021-%1 Maui Development Team", QString::number(QDate::currentDate().year())), QString(GIT_BRANCH) + "/" + QString(GIT_COMMIT_HASH));
     about.addAuthor(i18n("GFWK"), i18n("Developer"), QStringLiteral("gofuwako@gmail.com"));
@@ -305,5 +309,9 @@ int main(int argc, char *argv[])
         KlashCore::instance()->startCore();
     }
 
-    return app.exec();
+    const int code = app.exec();
+    // A start / stop / delay test may still be on a QtConcurrent worker;
+    // none of them may touch the singletons after this scope destroys them
+    QThreadPool::globalInstance()->waitForDone();
+    return code;
 }

@@ -25,7 +25,9 @@ Control
 
     readonly property bool _dark: palette.window.hslLightness < 0.5
 
-    implicitHeight: 36
+    // A primary touch target (docs/UX.md §5): the mode selector is how
+    // traffic gets routed, it does not ride at 36
+    implicitHeight: 44
     padding: 2
 
     background: Rectangle

@@ -13,6 +13,7 @@
 #include <QImage>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QThreadPool>
 #include <QTimer>
 #include <QQmlContext>
 #include <QtQml/QQmlEngine>
@@ -118,5 +119,9 @@ int main(int argc, char *argv[])
         });
     }
 
-    return app.exec();
+    const int code = app.exec();
+    // A start / stop / delay test may still be on a QtConcurrent worker;
+    // none of them may touch the singletons after this scope destroys them
+    QThreadPool::globalInstance()->waitForDone();
+    return code;
 }

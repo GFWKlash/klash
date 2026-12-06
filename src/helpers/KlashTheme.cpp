@@ -6,6 +6,7 @@
 
 #include "KlashTheme.h"
 
+#include <QClipboard>
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QPalette>
@@ -143,4 +144,9 @@ QString KlashTheme::formatBytes(qint64 bytes) const
     // One decimal below MB, two from MB up (matches the previous QML output)
     return QString::number(value, 'f', unit < 2 ? 1 : 2)
            + QStringLiteral(" ") + QLatin1String(units[unit]);
+}
+
+void KlashTheme::copyToClipboard(const QString &text)
+{
+    QGuiApplication::clipboard()->setText(text);
 }
