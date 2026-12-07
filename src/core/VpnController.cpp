@@ -9,6 +9,8 @@
 #include <QDebug>
 #include <QMetaObject>
 
+#include <unistd.h>
+
 #include "KlashCore.h"
 #include "KlashCoreClient.h"
 
@@ -35,14 +37,34 @@ VpnController::VpnController(QObject *parent)
     });
 
     connect(core, &KlashCore::coreStartFailed, this, [this](const QString &reason) {
-        if (m_state != Connecting) {
+        if (m_state != Connecting && m_state != Disconnecting) {
             return;
         }
-        // The interface is up but nothing reads it: take it down again
+        // The interface is up but nothing reads it: take it down again.
+        // Disconnecting lands here when a stop was requested while the
+        // core was still starting and that start then failed on its own
         if (m_backend) {
             m_backend->stop();
         }
         setState(Disconnected);
+        Q_EMIT error(reason);
+    });
+
+    connect(core, &KlashCore::coreStopFailed, this, [this](const QString &reason) {
+        if (m_startAfterStop) {
+            // The local proxy still holds the ports, so the VPN start
+            // that waited for it cannot go ahead
+            m_startAfterStop = false;
+            setState(Disconnected);
+            Q_EMIT error(reason);
+            return;
+        }
+        if (m_state != Disconnecting) {
+            return;
+        }
+        // The stop did not happen: the core and the tunnel are still up,
+        // so the honest state is connected again
+        setState(Connected);
         Q_EMIT error(reason);
     });
 
@@ -156,11 +178,14 @@ void VpnController::onTunEstablished(int fd, const QStringList &dnsServers)
 {
     QMetaObject::invokeMethod(this, [this, fd, dnsServers]() {
         if (m_state != Connecting) {
-            // Stopped while the system was setting the interface up
+            // Stopped while the system was setting the interface up. The
+            // fd has no owner left: close it, or the interface stays up
+            // with nobody reading it
             qWarning() << "[Klash] TUN established after the VPN was cancelled";
             if (m_backend) {
                 m_backend->stop();
             }
+            close(fd);
             return;
         }
         KlashCoreClient::instance()->setSystemDns(dnsServers);

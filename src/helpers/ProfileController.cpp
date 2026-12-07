@@ -65,16 +65,23 @@ QString ProfileController::lastError() const
 
 bool ProfileController::fetching() const
 {
-    return m_fetching;
+    return m_fetchCount > 0;
 }
 
-void ProfileController::setFetching(bool fetching)
+// Several subscriptions can download at once: the indicator stays on
+// until the last one finishes, not until the first
+void ProfileController::beginFetch()
 {
-    if (m_fetching == fetching) {
-        return;
+    if (m_fetchCount++ == 0) {
+        Q_EMIT fetchingChanged();
     }
-    m_fetching = fetching;
-    Q_EMIT fetchingChanged();
+}
+
+void ProfileController::endFetch()
+{
+    if (--m_fetchCount == 0) {
+        Q_EMIT fetchingChanged();
+    }
 }
 
 // Re-reads the profile index from disk (Ctrl+R on the Profiles page)
@@ -272,7 +279,7 @@ void ProfileController::fetchUrl(const QString &id, const QString &url, const QS
     // ever (docs/UX.md §3.4)
     request.setTransferTimeout(30 * 1000);
     QNetworkReply *reply = m_nam.get(request);
-    setFetching(true);
+    beginFetch();
 
     // The body is bounded: a broken or hostile server must not grow the
     // buffer without end
@@ -288,7 +295,7 @@ void ProfileController::fetchUrl(const QString &id, const QString &url, const QS
 
     QObject::connect(reply, &QNetworkReply::finished, this, [this, reply, buffer, id, url, name]() {
         reply->deleteLater();
-        setFetching(false);
+        endFetch();
         if (reply->error() != QNetworkReply::NoError) {
             setError(reply->errorString());
             return;

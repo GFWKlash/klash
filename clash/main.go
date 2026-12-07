@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
+	"syscall"
 
 	"github.com/metacubex/mihomo/config"
 	"github.com/metacubex/mihomo/constant"
@@ -134,6 +135,15 @@ func applyKlashOverrides(raw *config.RawConfig) {
 	}
 }
 
+// closeTunFd closes a TUN descriptor the platform handed over when the
+// start fails before mihomo's TUN listener takes it over: a leaked
+// descriptor keeps the VPN interface up with nobody reading it.
+func closeTunFd(fd int) {
+	if fd > 0 {
+		syscall.Close(fd)
+	}
+}
+
 // startCore loads the config file and applies it. It returns the mixed
 // port the profile asked for next to the one actually bound.
 func startCore(path string, checkPort bool, fd int) (requested, actual int, err error) {
@@ -145,11 +155,13 @@ func startCore(path string, checkPort bool, fd int) (requested, actual int, err 
 	constant.SetConfig(path)
 	buf, err := readConfig(path)
 	if err != nil {
+		closeTunFd(fd)
 		return 0, 0, err
 	}
 
 	raw, err := config.UnmarshalRawConfig(buf)
 	if err != nil {
+		closeTunFd(fd)
 		return 0, 0, err
 	}
 
@@ -180,6 +192,9 @@ func startCore(path string, checkPort bool, fd int) (requested, actual int, err 
 
 	cfg, err := config.ParseRawConfig(raw)
 	if err != nil {
+		// Remembered above but no listener owns the descriptor yet
+		tunFd = 0
+		closeTunFd(fd)
 		return 0, 0, err
 	}
 

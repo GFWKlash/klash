@@ -25,7 +25,8 @@ class ProfileController : public QObject
     // The last import / update / activation failure, for the inline error
     // on the Profiles page; cleared by the next successful operation
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
-    // True while a subscription download is in flight (docs/UX.md §3.4)
+    // True while at least one subscription download is in flight
+    // (docs/UX.md §3.4)
     Q_PROPERTY(bool fetching READ fetching NOTIFY fetchingChanged)
 
 public:
@@ -70,10 +71,12 @@ private:
     QVariantMap findProfile(const QString &id) const;
     void fetchUrl(const QString &id, const QString &url, const QString &name);
     void setError(const QString &message);
-    void setFetching(bool fetching);
+    // Download bookkeeping; downloads can run concurrently
+    void beginFetch();
+    void endFetch();
     QVariantList m_profiles;
     QString m_activeId;
     QString m_lastError;
-    bool m_fetching = false;
+    int m_fetchCount = 0;
     QNetworkAccessManager m_nam;
 };

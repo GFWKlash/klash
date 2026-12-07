@@ -6,12 +6,15 @@
 
 // Model tests against a fake KlashCoreTransport: the models must update
 // incrementally (no resets for unchanged structure) and stay consistent
-// under QAbstractItemModelTester.
+// under QAbstractItemModelTester. The core lifecycle is covered too: a
+// stop issued while a start is still in flight must take the started
+// core down, and must not outlive a failed start.
 
 #include <QAbstractItemModelTester>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSemaphore>
 #include <QSignalSpy>
 #include <QtTest>
 
@@ -42,6 +45,31 @@ public:
             response.insert(QStringLiteral("result"), results.value(method));
         }
         return QJsonDocument(response).toJson(QJsonDocument::Compact);
+    }
+};
+
+// Parks core.start on a semaphore so a test can issue calls while the
+// start is still in flight
+class GatedTransport : public KlashCoreTransport
+{
+public:
+    QSemaphore gate;
+    bool failStart = false;
+    QStringList calls;
+
+    QByteArray call(const QByteArray &request) override
+    {
+        const QJsonObject req = QJsonDocument::fromJson(request).object();
+        const QString method = req.value(QStringLiteral("method")).toString();
+        if (method == QLatin1String("core.start")) {
+            gate.acquire();
+            if (failStart) {
+                return R"({"ok":false,"error":"start failed"})";
+            }
+        }
+        calls.append(method);
+        return QJsonDocument(QJsonObject{{QStringLiteral("ok"), true}})
+            .toJson(QJsonDocument::Compact);
     }
 };
 
@@ -85,6 +113,7 @@ class TestModels : public QObject
 
 private:
     std::shared_ptr<FakeTransport> m_fake;
+    QTemporaryDir m_dir;
 
     void setProxies(const QJsonArray &list)
     {
@@ -97,6 +126,10 @@ private Q_SLOTS:
     {
         m_fake = std::make_shared<FakeTransport>();
         KlashCoreClient::instance()->setTransport(m_fake);
+        m_fake->results.insert(QStringLiteral("core.init"),
+                               QJsonObject{{QStringLiteral("configPath"),
+                                            m_dir.filePath(QStringLiteral("config.yaml"))}});
+        KlashCore::instance()->initialize(m_dir.path());
         // Pretend a core runs so the snapshot is read
         KlashCore::instance()->attachRunningCore(false);
     }
@@ -256,6 +289,71 @@ private Q_SLOTS:
         KlashCoreClient::instance()->setTransport(std::make_shared<Failing>());
         QCOMPARE(KlashCoreClient::instance()->selectProxy("G", "A"), QStringLiteral("boom"));
         QCOMPARE(KlashCoreClient::instance()->verify("x"), QStringLiteral("boom"));
+        KlashCoreClient::instance()->setTransport(m_fake);
+    }
+
+    void stopDuringStartStopsTheStartedCore()
+    {
+        auto gated = std::make_shared<GatedTransport>();
+        KlashCoreClient::instance()->setTransport(gated);
+        KlashCore *core = KlashCore::instance();
+        core->detachCore(); // forget the core attachRunningCore() set up
+        QVERIFY(!core->coreRunning());
+
+        QSignalSpy stopped(core, &KlashCore::coreStopped);
+        QSignalSpy failed(core, &KlashCore::coreStartFailed);
+
+        core->startCore();
+        QTRY_COMPARE(core->coreStarting(), true); // parked in the start
+
+        // A stop now must not be swallowed: it takes the core down as
+        // soon as the start reports back
+        core->stopCore();
+        gated->gate.release();
+        QTRY_VERIFY(stopped.count() >= 1); // the whole start → stop chain ran
+
+        QVERIFY(!core->coreRunning());
+        QVERIFY(!core->coreStarting());
+        QCOMPARE(failed.count(), 0);
+        QVERIFY(gated->calls.indexOf(QStringLiteral("core.stop"))
+                > gated->calls.indexOf(QStringLiteral("core.start")));
+
+        KlashCoreClient::instance()->setTransport(m_fake);
+    }
+
+    void stopRequestDoesNotSurviveAFailedStart()
+    {
+        auto gated = std::make_shared<GatedTransport>();
+        gated->failStart = true;
+        KlashCoreClient::instance()->setTransport(gated);
+        KlashCore *core = KlashCore::instance();
+        core->detachCore();
+
+        QSignalSpy failed(core, &KlashCore::coreStartFailed);
+        QSignalSpy started(core, &KlashCore::coreStarted);
+
+        core->startCore();
+        QTRY_COMPARE(core->coreStarting(), true);
+        core->stopCore(); // must be dropped when the start fails
+        gated->gate.release();
+        QTRY_COMPARE(failed.count(), 1);
+        QVERIFY(!core->coreRunning());
+        QVERIFY(!core->coreStarting());
+        QCOMPARE(started.count(), 0);
+
+        // The next start must not inherit the stale stop request
+        auto fresh = std::make_shared<GatedTransport>();
+        KlashCoreClient::instance()->setTransport(fresh);
+        core->startCore();
+        fresh->gate.release();
+        QTRY_COMPARE(started.count(), 1); // our start reported back
+        QVERIFY(core->coreRunning());
+        // A leaked stop would have taken the freshly started core down
+        QTest::qWait(50);
+        QVERIFY(core->coreRunning());
+        QCOMPARE(fresh->calls.count(QStringLiteral("core.stop")), 0);
+
+        core->detachCore();
         KlashCoreClient::instance()->setTransport(m_fake);
     }
 };

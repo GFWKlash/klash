@@ -401,6 +401,7 @@ void KlashCore::start(int tunFd)
     }
 
     setCoreStarting(true);
+    m_startInFlight = true;
     setLastError({});
     setStartError({});
 
@@ -421,8 +422,11 @@ void KlashCore::start(int tunFd)
         QMetaObject::invokeMethod(
             this,
             [this, result, general, proxies, tunFd]() {
+                m_startInFlight = false;
                 setCoreStarting(false);
                 if (!result.error.isEmpty()) {
+                    // A stop requested while starting is moot: nothing came up
+                    m_stopAfterStart = false;
                     setLastError(result.error);
                     setStartError(result.error);
                     Q_EMIT coreStartFailed(result.error);
@@ -433,6 +437,17 @@ void KlashCore::start(int tunFd)
                 setProxies(proxies);
                 m_tunActive = tunFd > 0;
                 setCoreRunning(true);
+
+                if (m_stopAfterStart) {
+                    // A stop was requested while the core was starting: it
+                    // is up now, so take it down again instead of leaving
+                    // the caller (and the interface it holds) hanging
+                    m_stopAfterStart = false;
+                    Q_EMIT coreStarted();
+                    stopCore();
+                    return;
+                }
+
                 applyPreferences();
                 m_trafficTimer.start(1000);
                 Q_EMIT coreStarted();
@@ -450,6 +465,13 @@ void KlashCore::start(int tunFd)
 
 void KlashCore::stopCore()
 {
+    if (m_startInFlight) {
+        // The start owns the core right now: remember the request instead
+        // of silently returning, and the start completion stops the core
+        // as soon as it reports back
+        m_stopAfterStart = true;
+        return;
+    }
     if (!m_coreRunning) {
         return;
     }

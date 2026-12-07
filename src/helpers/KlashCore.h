@@ -198,6 +198,10 @@ private:
 
     bool m_coreRunning = false;
     bool m_coreStarting = false;
+    // True from start() until the start completion has run: a stop issued
+    // meanwhile cannot reach the core yet and is remembered instead
+    bool m_startInFlight = false;
+    bool m_stopAfterStart = false;
     bool m_tunActive = false;
     QString m_coreVersion;
     QString m_configPath;
