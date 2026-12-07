@@ -131,9 +131,10 @@ endif()
 if(ANDROID)
     # Manifest with the VPN service and the QtActivity subclass, plus the
     # Java side of the VPN (org.maui.klash.*). The version comes from the
-    # project, the code from the build date, so every rebuild outranks the
-    # last one on the device (an int under 2^31).
-    string(TIMESTAMP KLASH_ANDROID_VERSION_CODE "%y%m%d")
+    # project, the code from the build date and hour (yyMMddHH, an int
+    # under 2^31), so a rebuild outranks the last one on the device unless
+    # both fall in the same hour.
+    string(TIMESTAMP KLASH_ANDROID_VERSION_CODE "%y%m%d%H")
     set_target_properties(klash_mobile PROPERTIES
         QT_ANDROID_PACKAGE_SOURCE_DIR "${KLASH_SRC}/../android_files"
         QT_ANDROID_TARGET_SDK_VERSION 35

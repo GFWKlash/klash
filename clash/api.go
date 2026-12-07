@@ -65,11 +65,14 @@ var handlers = map[string]handler{
 	"connections.close":    handleCloseConnection,
 	"connections.closeAll": handleCloseAll,
 
-	"traffic.get":   handleTraffic,
+	"traffic.get": handleTraffic,
+	// No GUI caller yet: kept as API surface for a reset button
 	"traffic.reset": func(json.RawMessage) (interface{}, error) { statistic.DefaultManager.ResetStatistic(); return nil, nil },
 
 	"logs.poll": handleLogs,
 
+	// providers.list is exercised by the smoke test; neither has a GUI
+	// caller yet (a provider page would use them)
 	"providers.list":   handleProviders,
 	"providers.update": handleUpdateProvider,
 }

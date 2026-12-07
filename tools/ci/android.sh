@@ -21,7 +21,10 @@ AQT="$HOME/.local/aqt-venv/bin"
 
 echo ">>> Qt $QT_VERSION: Linux host + Android arm64"
 "$AQT/aqt" install-qt linux desktop "$QT_VERSION" gcc_64 --outputdir "$QT_ROOT"
-AARCH="$("$AQT/aqt" list-qt linux android --arch "$QT_VERSION" | grep -E 'arm64_v8a' | head -1)"
+# Read the list whole before picking from it: a "| grep | head -1" pipeline
+# can die of SIGPIPE under pipefail once head has its line
+ARCHES="$("$AQT/aqt" list-qt linux android --arch "$QT_VERSION")"
+AARCH="$(grep -m1 -E 'arm64_v8a' <<<"$ARCHES" || true)"
 if [ -z "$AARCH" ]; then
     echo "no arm64 architecture listed for Qt $QT_VERSION:" >&2
     "$AQT/aqt" list-qt linux android --arch "$QT_VERSION" >&2

@@ -66,3 +66,6 @@ aqtinstall.log
 .zcode/
 build/
 build-*/
+
+# The desktop Go binary a plain "go build" in clash/ leaves behind
+/clash/clash

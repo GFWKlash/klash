@@ -18,7 +18,9 @@ brew install aqtinstall ninja
 
 echo ">>> Qt $QT_VERSION: macOS host + iOS simulator"
 aqt install-qt mac_x64 desktop "$QT_VERSION" clang_64 --outputdir "$QT_ROOT"
-SIM_ARCH="$(aqt list-qt mac_x64 ios --arch "$QT_VERSION" | grep -E 'simulator.*arm64|arm64.*simulator' | head -1)"
+# Read the list whole before picking from it (SIGPIPE under pipefail)
+ARCHES="$(aqt list-qt mac_x64 ios --arch "$QT_VERSION")"
+SIM_ARCH="$(grep -m1 -E 'simulator.*arm64|arm64.*simulator' <<<"$ARCHES" || true)"
 if [ -z "$SIM_ARCH" ]; then
     echo "no arm64 simulator architecture listed for Qt $QT_VERSION:" >&2
     aqt list-qt mac_x64 ios --arch "$QT_VERSION" >&2

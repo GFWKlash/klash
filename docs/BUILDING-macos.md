@@ -61,5 +61,16 @@ cmake --build build -j
 ## 已知事项
 
 - `clash/clash.a` 与 `clash/clash.h` 由脚本生成，不入库（clash/.gitignore）。
+- 用 Developer ID 签名分发（`ninja klash_deploy`，设置
+  `KLASH_MACOS_SIGNING_IDENTITY`）还没有实际公证过，已知有两处待定：
+  - `tools/klash.entitlements` 里的 `disable-library-validation` 多半用不上：
+    部署脚本会用同一个身份重签包里的所有代码，库校验没有可拒绝的对象。
+    `allow-unsigned-executable-memory` 可能也不需要（Go 运行时不用 JIT，
+    QML 的 JIT 有 `allow-jit` 就够）。这两项只会削弱 hardened runtime。
+  - `Frameworks`、`PlugIns`、`Resources/qml` 里的独立 dylib 签名时没有加
+    `--timestamp`，公证要求每个 Mach-O 都带安全时间戳，可能因此被拒。
+
+  第一次正式公证时，先去掉这两项权限、给独立库加上 `--timestamp`，再用
+  `xcrun notarytool submit --wait` 验证。
 - Linux 构建路径：同上，KF 框架可走发行版包（Debian/Fedora 有 mauikit 包），
   `setup_macos_deps.sh` 也可在 Linux 上使用（脚本已做 ncpu/brew 探测兼容）。
