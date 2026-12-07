@@ -52,6 +52,7 @@ QVariantMap parseSubscriptionUserInfo(const QByteArray &header)
 ProfileController::ProfileController(QObject *parent)
     : QObject(parent)
 {
+    m_reloadPool.setMaxThreadCount(1);
     loadIndex();
 }
 
@@ -215,21 +216,32 @@ void ProfileController::verifyAsync(const QByteArray &content, const std::functi
 }
 
 // Applies a config file to the running core on the pool and reports back
-// on the GUI thread. A stopped core has nothing to apply: the caller
-// decides what that means (activate() records the choice for next start).
+// on the GUI thread. Reloads run one at a time, in the order asked for, so
+// the config the core ends up on is always the last one requested, and the
+// continuations arrive in that same order.
+//
+// onDone(true) means the choice stands: either the core took the config,
+// or the core stopped before the reload got to it, in which case the next
+// start loads whatever is recorded (no error for that).
 void ProfileController::reloadCoreAsync(const QString &path, const std::function<void(bool)> &onDone)
 {
     beginFetch();
-    (void)QtConcurrent::run([this, path, onDone]() {
+    KlashCore::instance()->beginReload();
+    (void)QtConcurrent::run(&m_reloadPool, [this, path, onDone]() {
         const QString error = KlashCoreClient::instance()->reload(path);
         QMetaObject::invokeMethod(this, [this, onDone, error]() {
             endFetch();
-            if (!error.isEmpty()) {
-                setError(error);
+            auto *core = KlashCore::instance();
+            core->endReload();
+            if (error.isEmpty()) {
+                core->adoptReloadedConfig();
+                onDone(true);
+            } else if (!core->coreRunning() && !core->coreStarting()) {
+                onDone(true);
             } else {
-                KlashCore::instance()->adoptReloadedConfig();
+                setError(error);
+                onDone(false);
             }
-            onDone(error.isEmpty());
         }, Qt::QueuedConnection);
     });
 }
@@ -377,7 +389,12 @@ void ProfileController::applyUpdate(const QString &id,
             file.write(content.toUtf8());
         }
 
-        if (id == m_activeId) {
+        // A stopped core picks the new file up at its next start. While an
+        // activation is on its way, the profile that counts is the one it
+        // switches to: reloading this one after it would undo the switch
+        const QString effectiveId = m_activationsInFlight > 0 ? m_targetId : m_activeId;
+        auto *core = KlashCore::instance();
+        if (id == effectiveId && (core->coreRunning() || core->coreStarting())) {
             reloadCoreAsync(path, [](bool) {});
         }
 
@@ -420,7 +437,8 @@ void ProfileController::activate(const QString &id)
     if (profile.isEmpty()) {
         return;
     }
-    if (id == m_activeId) {
+    const QString effectiveId = m_activationsInFlight > 0 ? m_targetId : m_activeId;
+    if (id == effectiveId) {
         // The active row gets clicked to be looked at, not to interrupt
         // the traffic with a hot reload of the same config
         return;
@@ -439,11 +457,17 @@ void ProfileController::activate(const QString &id)
         setError({});
     };
 
-    if (!KlashCore::instance()->coreRunning()) {
+    auto *core = KlashCore::instance();
+    if (!core->coreRunning() && !core->coreStarting() && m_activationsInFlight == 0) {
         apply();
         return;
     }
-    reloadCoreAsync(path, [apply](bool ok) {
+    // Clicking through several profiles queues one reload each; they run
+    // in order, so the last click is what the core and the list end on
+    ++m_activationsInFlight;
+    m_targetId = id;
+    reloadCoreAsync(path, [this, apply](bool ok) {
+        --m_activationsInFlight;
         if (ok) {
             apply();
         }
@@ -457,38 +481,43 @@ void ProfileController::removeProfile(const QString &id)
         return;
     }
 
-    QFile(profilesDir() + "/" + profile.value(QStringLiteral("fileName")).toString()).remove();
-
-    for (int i = 0; i < m_profiles.size(); ++i) {
-        if (m_profiles.at(i).toMap().value(QStringLiteral("id")).toString() == id) {
-            m_profiles.removeAt(i);
-            break;
-        }
-    }
-
-    if (m_activeId == id) {
-        m_activeId.clear();
-        auto *core = KlashCore::instance();
-        // Make the fallback real right away: a running core keeps routing
-        // by the deleted profile until it is told otherwise, while Home
-        // and the remove dialog already promise the default config. The
-        // default config is a few lines, so the blocking reload stays on
-        // the GUI thread; without it the honest move is to stop.
-        const QString defaultConfig = core->configPath();
-        if (core->coreRunning()) {
-            if (QFile::exists(defaultConfig)) {
-                const QString error = core->reloadConfig(defaultConfig);
-                if (!error.isEmpty()) {
-                    setError(error);
-                }
-            } else {
-                core->stopCore();
+    const QString fileName = profile.value(QStringLiteral("fileName")).toString();
+    const auto forget = [this, id, fileName]() {
+        QFile(profilesDir() + "/" + fileName).remove();
+        for (int i = 0; i < m_profiles.size(); ++i) {
+            if (m_profiles.at(i).toMap().value(QStringLiteral("id")).toString() == id) {
+                m_profiles.removeAt(i);
+                break;
             }
         }
-        core->setConfigOverride({});
-        QFile(defaultConfig).remove();
+        saveIndex();
+        Q_EMIT profilesChanged();
+    };
+
+    if (m_activeId != id) {
+        forget();
+        return;
     }
 
-    saveIndex();
-    Q_EMIT profilesChanged();
+    // The active profile falls back to the built-in default config, reset
+    // to its pristine content. A running core must switch to it right away:
+    // Home and the remove dialog already promise the default config. If the
+    // core refuses it, the profile stays, with the error, rather than the
+    // list claiming a config the core is not running.
+    auto *core = KlashCore::instance();
+    const QString defaultConfig = core->resetDefaultConfig();
+    const auto fallBack = [this, forget]() {
+        m_activeId.clear();
+        KlashCore::instance()->setConfigOverride({});
+        forget();
+    };
+    if (!core->coreRunning() && !core->coreStarting() && m_activationsInFlight == 0) {
+        fallBack();
+        return;
+    }
+    reloadCoreAsync(defaultConfig, [fallBack](bool ok) {
+        if (ok) {
+            fallBack();
+        }
+    });
 }

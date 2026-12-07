@@ -144,10 +144,35 @@ QString KlashCore::configPath() const
     return m_configPath;
 }
 
+QString KlashCore::resetDefaultConfig()
+{
+    QFile::remove(m_configPath);
+    ensureConfigExists(m_configPath);
+    return m_configPath;
+}
+
+bool KlashCore::coreBusy() const
+{
+    return m_coreStarting || m_reloadsInFlight > 0;
+}
+
+void KlashCore::beginReload()
+{
+    ++m_reloadsInFlight;
+}
+
+void KlashCore::endReload()
+{
+    if (m_reloadsInFlight > 0) {
+        --m_reloadsInFlight;
+    }
+}
+
 int KlashCore::mode() const
 {
-    // While stopped, show the mode the next start will use
-    if (!m_coreRunning && m_preferredMode >= 0) {
+    // While stopped, show the mode the next start will use; while busy,
+    // the one the next patch will apply
+    if ((!m_coreRunning || coreBusy()) && m_preferredMode >= 0) {
         return m_preferredMode;
     }
     // Never ran and nothing picked: mihomo's default, Rule
@@ -230,7 +255,7 @@ QString KlashCore::boundAddress() const
 
 int KlashCore::logLevel() const
 {
-    if (m_coreRunning && m_general.logLevel >= 0) {
+    if (m_coreRunning && !coreBusy() && m_general.logLevel >= 0) {
         return m_general.logLevel;
     }
     // Stopped: what the next start will use - the user's choice, else
@@ -347,6 +372,11 @@ void KlashCore::setGeneral(const KlashGeneral &general)
 
 void KlashCore::patch(const QJsonObject &fields)
 {
+    if (coreBusy()) {
+        // The preferences behind these fields are recorded; the start or
+        // reload completion applies them (applyPreferences)
+        return;
+    }
     QString error;
     const KlashGeneral general = client()->patch(fields, &error);
     if (!error.isEmpty()) {
@@ -546,24 +576,16 @@ void KlashCore::detachCore()
     Q_EMIT coreStopped();
 }
 
-QString KlashCore::reloadConfig(const QString &path)
-{
-    if (!m_coreRunning) {
-        return {};
-    }
-    const QString error = client()->reload(path);
-    if (!error.isEmpty()) {
-        return error;
-    }
-    adoptReloadedConfig();
-    return {};
-}
-
 // The reload itself blocks (a full config parse) and belongs on a worker;
 // whoever reloaded the core through the client directly calls this on the
 // GUI thread afterwards to bring the cached state back in step
 void KlashCore::adoptReloadedConfig()
 {
+    if (coreBusy()) {
+        // Another reload (or a stop) is already on its way and holds the
+        // core: the last one to finish brings the state back in step
+        return;
+    }
     setGeneral(client()->general());
     applyPreferences();
     refreshProxies();
@@ -577,8 +599,9 @@ bool KlashCore::setMode(int mode)
     }
     m_preferredMode = mode;
     QSettings().setValue(QStringLiteral("core/mode"), mode);
-    if (!m_coreRunning) {
-        // Applied when the core starts
+    if (!m_coreRunning || coreBusy()) {
+        // Applied when the core starts, or when the start, stop or reload
+        // in flight is done
         Q_EMIT modeChanged();
         return true;
     }
@@ -624,7 +647,7 @@ void KlashCore::setPreference(const QString &field, const QVariant &value)
     QSettings settings;
     settings.setValue(QStringLiteral("core/patch"), m_pendingSettings);
 
-    if (m_coreRunning) {
+    if (m_coreRunning && !coreBusy()) {
         patch({{field, QJsonValue::fromVariant(value)}});
         return;
     }
@@ -688,7 +711,7 @@ void KlashCore::setLogLevel(int level)
     }
     m_preferredLogLevel = level;
     QSettings().setValue(QStringLiteral("core/logLevel"), level);
-    if (!m_coreRunning) {
+    if (!m_coreRunning || coreBusy()) {
         Q_EMIT coreSettingsChanged();
         return;
     }
@@ -811,18 +834,28 @@ void KlashCore::setProxies(const QVector<KlashProxy> &proxies)
 
 void KlashCore::refreshProxies()
 {
+    if (coreBusy()) {
+        // The start, stop or reload completion brings its own snapshot
+        return;
+    }
     setProxies(m_coreRunning ? client()->proxies() : QVector<KlashProxy>{});
 }
 
 void KlashCore::refreshGeneral()
 {
-    if (m_coreRunning) {
+    if (m_coreRunning && !coreBusy()) {
         setGeneral(client()->general());
     }
 }
 
 bool KlashCore::selectProxy(const QString &group, const QString &name)
 {
+    if (coreBusy()) {
+        // A selection cannot be recorded for later like a mode: the
+        // reload in flight may not even have this group
+        setLastError(tr("The core is busy loading a profile. Try again in a moment."));
+        return false;
+    }
     const QString error = client()->selectProxy(group, name);
     if (!error.isEmpty()) {
         setLastError(error);

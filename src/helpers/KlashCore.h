@@ -69,6 +69,9 @@ public:
     bool tunActive() const;
     QString coreVersion() const;
     QString configPath() const;
+    // Rewrites the default config with the built-in content and returns
+    // its path: what a removed active profile falls back to
+    QString resetDefaultConfig();
     int mode() const;
     int mixedPort() const;
     int httpPort() const;
@@ -102,13 +105,17 @@ public:
     // or forget it again without sending a stop
     void attachRunningCore(bool tun);
     void detachCore();
-    // Switches the running core to another config file and re-reads the
-    // state it changes (mode, ports, proxies). Returns the error, if any;
-    // a no-op returning success when the core is stopped.
-    QString reloadConfig(const QString &path);
-    // The state half of reloadConfig: re-reads what a reload changed, for
-    // callers that ran the (blocking) reload itself on a worker
+    // Re-reads what a reload changed (mode, ports, proxies), on the GUI
+    // thread, after a worker ran the blocking reload itself
+    // (ProfileController::reloadCoreAsync)
     Q_INVOKABLE void adoptReloadedConfig();
+    // Bracket a reload that runs on a worker (ProfileController). The core
+    // holds its state lock through a start, a stop or a reload, so while
+    // one is in flight nothing here calls into it from the GUI thread:
+    // mode and setting changes are recorded and applied once it is done,
+    // a node selection is refused, and refreshes wait for the reload's own
+    void beginReload();
+    void endReload();
     // Use a specific config file for the next start (profile support);
     // an empty path falls back to the default config
     Q_INVOKABLE void setConfigOverride(const QString &path);
@@ -205,6 +212,10 @@ private:
     // meanwhile cannot reach the core yet and is remembered instead
     bool m_startInFlight = false;
     bool m_stopAfterStart = false;
+    int m_reloadsInFlight = 0;
+    // A start, a stop or a reload holds the core's state lock (see
+    // beginReload): calls from the GUI thread would wait for it
+    bool coreBusy() const;
     bool m_tunActive = false;
     QString m_coreVersion;
     QString m_configPath;

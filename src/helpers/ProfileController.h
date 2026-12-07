@@ -8,6 +8,7 @@
 
 #include <QNetworkAccessManager>
 #include <QObject>
+#include <QThreadPool>
 #include <QVariantList>
 
 #include <functional>
@@ -27,8 +28,8 @@ class ProfileController : public QObject
     // The last import / update / activation failure, for the inline error
     // on the Profiles page; cleared by the next successful operation
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
-    // True while at least one subscription download is in flight
-    // (docs/UX.md §3.4)
+    // True while a subscription download, a verification or a reload is in
+    // flight; several can run at once (docs/UX.md §3.4)
     Q_PROPERTY(bool fetching READ fetching NOTIFY fetchingChanged)
 
 public:
@@ -79,12 +80,18 @@ private:
     void applyUpdate(const QString &id, const QString &content,
                      const QVariantMap &userInfo);
     void setError(const QString &message);
-    // Download bookkeeping; downloads can run concurrently
+    // Busy bookkeeping; downloads, verifications and reloads can overlap
     void beginFetch();
     void endFetch();
     QVariantList m_profiles;
     QString m_activeId;
     QString m_lastError;
     int m_fetchCount = 0;
+    // Activations queued on m_reloadPool, and the profile the last one
+    // switches to: until they land, that is the profile that counts
+    int m_activationsInFlight = 0;
+    QString m_targetId;
+    // One thread: reloads apply in the order they were asked for
+    QThreadPool m_reloadPool;
     QNetworkAccessManager m_nam;
 };
