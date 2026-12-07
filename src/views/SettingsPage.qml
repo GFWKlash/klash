@@ -26,8 +26,10 @@ Maui.Page
         Klash.KlashCore.mixedPort > 0 ? Klash.KlashCore.mixedPort : 7890,
         Klash.KlashCore.httpPort,
         Klash.KlashCore.socksPort,
-        Klash.KlashCore.redirPort,
-        Klash.KlashCore.tproxyPort
+        // The Redir and TProxy rows exist on Linux only; elsewhere their
+        // values must not flag the visible rows the user can actually edit
+        Qt.platform.os === "linux" ? Klash.KlashCore.redirPort : 0,
+        Qt.platform.os === "linux" ? Klash.KlashCore.tproxyPort : 0
     ]
 
     // True when another row already took this value (docs/UX.md §4.5);

@@ -20,10 +20,15 @@ Pane
     rightPadding: 20
     topPadding: 4
 
+    // The StackLayout keeps every tab alive: poll only while this page is
+    // the one on screen, and not while the app sits in the background
+    readonly property bool onScreen: StackLayout.isCurrentItem
+                                     && Qt.application.state === Qt.ApplicationActive
+
     Klash.ConnectionsModel
     {
         id: _connModel
-        polling: _dataTabBar.currentIndex === 0
+        polling: control.onScreen && _dataTabBar.currentIndex === 0
     }
 
     // The log model ticks even while nothing changes, so it polls only
@@ -32,7 +37,7 @@ Pane
     {
         target: Klash.Logs
         property: "polling"
-        value: _dataTabBar.currentIndex === 1
+        value: control.onScreen && _dataTabBar.currentIndex === 1
     }
 
     // Named for MobileMain, which lands the error banner's "View logs"

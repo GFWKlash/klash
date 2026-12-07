@@ -209,6 +209,18 @@ Pane
             description: qsTr("Nothing matches %1.").arg(_filterField.text)
         }
 
+        // A group with no members at all (a provider that failed to load,
+        // or a profile that left it empty): say so instead of a blank page
+        EmptyState
+        {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: control.currentGroup.length > 0 && _membersModel.count === 0
+            title: qsTr("No nodes")
+            description: qsTr("%1 has no nodes. Update the profile, or check its proxy providers.")
+                         .arg(control.currentGroup)
+        }
+
         ListView
         {
             Layout.fillWidth: true

@@ -258,6 +258,13 @@ ApplicationWindow
             root.notifyError(reason)
         }
 
+        // With the VPN, VpnController reports a failed stop itself (Vpn.error)
+        function onCoreStopFailed(reason)
+        {
+            if (!Klash.Vpn.supported)
+                root.notifyError(reason)
+        }
+
         function onMixedPortFallback(requested, actual)
         {
             root.notifyError(qsTr("Port %1 is in use, the proxy listens on %2 instead").arg(requested).arg(actual))
