@@ -23,6 +23,9 @@ class LogModel : public QAbstractListModel
     // -1 shows everything, otherwise the mihomo log level to display
     // (Debug=0, Info=1, Warning=2, Error=3)
     Q_PROPERTY(int levelFilter READ levelFilter WRITE setLevelFilter NOTIFY levelFilterChanged)
+    // Polling is bound to the log tab being visible (docs/UX.md §4.4):
+    // the log is the one model that ticks even while nothing changes
+    Q_PROPERTY(bool polling READ polling WRITE setPolling NOTIFY pollingChanged)
 
 public:
     enum Roles {
@@ -40,6 +43,8 @@ public:
     int count() const;
     int levelFilter() const;
     void setLevelFilter(int level);
+    bool polling() const;
+    void setPolling(bool polling);
 
     Q_INVOKABLE void clear();
 
@@ -56,6 +61,7 @@ public:
 signals:
     void countChanged();
     void levelFilterChanged();
+    void pollingChanged();
 
 private:
     explicit LogModel(QObject *parent = nullptr);
@@ -64,6 +70,7 @@ private:
     bool matches(const KlashLogEntry &entry) const;
 
     QTimer m_pollTimer;
+    bool m_polling = false;
     quint64 m_lastSeq = 0;
     QList<KlashLogEntry> m_history; // all entries, capped
     QList<KlashLogEntry> m_view;    // entries matching the level filter

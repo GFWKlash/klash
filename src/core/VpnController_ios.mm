@@ -13,6 +13,7 @@
 #include "VpnController.h"
 
 #include <QDebug>
+#include <QDeadlineTimer>
 #include <QThread>
 
 #include "KlashCore.h"
@@ -26,7 +27,12 @@
 namespace
 {
 
-constexpr double kRelayTimeoutSeconds = 5.0;
+// Above any single core call: a whole-group delay test takes up to 5 s in
+// the extension, and it goes through this relay too (15.0)
+constexpr double kRelayTimeoutSeconds = 15.0;
+// After one timed-out call, further calls fail fast for this long: a dead
+// extension must not stall every 250 ms log poll behind a full timeout
+constexpr int kRelayBackoffMs = 3000;
 
 // Turns an NE error into a sentence a user can act on; the system text
 // ("IPC failed", "permission denied") only goes in parentheses
@@ -76,6 +82,14 @@ public:
 
     QByteArray call(const QByteArray &request) override
     {
+        // Calls run on the GUI thread (the models' poll timers live
+        // there), so a stuck extension stalls the UI for as long as this
+        // waits. The backoff keeps that to one full timeout, not one per
+        // poll tick.
+        if (!m_backoff.isForever() && !m_backoff.hasExpired()) {
+            return errorResponse(QStringLiteral("the tunnel is not responding"));
+        }
+
         __block NSData *reply = nil;
         __block BOOL done = NO;
         dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
@@ -107,8 +121,10 @@ public:
         }
 
         if (!done || !reply) {
+            m_backoff.setRemainingTime(kRelayBackoffMs, Qt::CoarseTimer);
             return errorResponse(QStringLiteral("the tunnel did not answer"));
         }
+        m_backoff = QDeadlineTimer();
         return QByteArray::fromNSData(reply);
     }
 
@@ -121,6 +137,9 @@ private:
     }
 
     NETunnelProviderSession *m_session;
+    // Forever when the tunnel answers; a short deadline after a timeout,
+    // during which calls fail fast instead of waiting again
+    QDeadlineTimer m_backoff;
 };
 
 class IosVpnBackend : public VpnBackend

@@ -296,7 +296,7 @@ int main(int argc, char *argv[])
             QCoreApplication::sendEvent(window, &release);
             const QObject *focused = QGuiApplication::focusObject();
             qInfo() << "KEY" << name << "focus object:" << (focused ? focused->metaObject()->className() : "none")
-                    << focused->property("text").toString()
+                    << (focused ? focused->property("text").toString() : QString())
                     // Which controls Tab reaches differs per platform and,
                     // on macOS, with the system's keyboard navigation setting
                     << "tab focus behavior:" << app.styleHints()->tabFocusBehavior();

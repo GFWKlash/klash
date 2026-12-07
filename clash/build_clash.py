@@ -47,14 +47,24 @@ def build_clash(version, output="clash.a", env=None):
 def env_with_android(abi="arm64", api=MIN_ANDROID_API):
     """Cross environment for the Android NDK toolchain."""
     import os
-    ndk = Path.home() / "Library/Android/sdk/ndk"
-    versions = sorted(ndk.iterdir()) if ndk.exists() else []
-    if not versions:
-        raise SystemExit("Android NDK not found under ~/Library/Android/sdk/ndk")
+    import sys
 
-    host = "darwin-x86_64"
+    # ANDROID_NDK_HOME (a specific version) wins; otherwise the newest NDK
+    # under the SDK's ndk/ directory, as the macOS SDK layout has it
+    if os.environ.get("ANDROID_NDK_HOME"):
+        ndk = Path(os.environ["ANDROID_NDK_HOME"])
+    else:
+        ndk_root = Path.home() / "Library/Android/sdk/ndk"
+        versions = sorted(ndk_root.iterdir()) if ndk_root.exists() else []
+        if not versions:
+            raise SystemExit("Android NDK not found (set ANDROID_NDK_HOME)")
+        ndk = versions[-1]
+
+    host = "darwin-x86_64" if sys.platform == "darwin" else "linux-x86_64"
     arch = {"arm64": "aarch64", "arm": "armv7a", "x86_64": "x86_64"}[abi]
-    clang = versions[-1] / f"toolchains/llvm/prebuilt/{host}/bin/{arch}-linux-android{api}-clang"
+    clang = ndk / f"toolchains/llvm/prebuilt/{host}/bin/{arch}-linux-android{api}-clang"
+    if not clang.exists():
+        raise SystemExit(f"NDK clang not found at {clang}")
 
     env = os.environ.copy()
     env["GOOS"] = "android"
@@ -119,7 +129,7 @@ def run():
                                # Without a SONAME the app library records the
                                # build machine's absolute path as its
                                # dependency and fails to load on the device
-                               '-extldflags=-Wl,-soname,{}'.format(version, version, output),
+                               '-extldflags=-Wl,-soname,{}'.format(version, build_time, output),
                                "-buildmode=c-shared", "-o", output],
                               env=env)
         print("build shared library complete:", output)

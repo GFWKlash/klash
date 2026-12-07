@@ -91,4 +91,7 @@ private:
     State m_state = Disconnected;
     // Start was requested while a local (non-VPN) core was still running
     bool m_startAfterStop = false;
+    // The running core is being stopped because the system tore the VPN
+    // down (revoke, another VPN app): the service then needs no stop call
+    bool m_vpnStopInProgress = false;
 };

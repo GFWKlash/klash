@@ -16,19 +16,22 @@ set(CMAKE_AUTORCC ON)
 set(REQUIRED_QT_VERSION 6.5)
 set(REQUIRED_KF6_VERSION 6.0)
 
+# The embedded core archive is built before configuring (README); without
+# it configure would pass and only the link would fail, cryptically
+if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/clash/clash.a)
+    message(FATAL_ERROR "clash/clash.a is missing - build it first:\n  (cd clash && python3 build_clash.py)")
+endif()
+
 if(ANDROID)
     set(ANDROID_PACKAGE_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/android_files)
     set(ANDROID_ABIS "arm64-v8a")
-    if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/android_files/version.gradle.in)
-        configure_file(${CMAKE_CURRENT_SOURCE_DIR}/android_files/version.gradle.in ${CMAKE_BINARY_DIR}/version.gradle)
-    endif()
 
     find_package(Qt6 ${REQUIRED_QT_VERSION} REQUIRED NO_MODULE COMPONENTS QuickControls2 Core)
 else()
     find_package(Qt6 ${REQUIRED_QT_VERSION} REQUIRED NO_MODULE COMPONENTS Widgets)
 endif()
 
-find_package(Qt6 ${REQUIRED_QT_VERSION} REQUIRED NO_MODULE COMPONENTS Qml Quick)
+find_package(Qt6 ${REQUIRED_QT_VERSION} REQUIRED NO_MODULE COMPONENTS Qml Quick Concurrent)
 find_package(ECM ${REQUIRED_KF6_VERSION} REQUIRED NO_MODULE)
 set(CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
 

@@ -72,7 +72,6 @@ static int FindTunnelDescriptor(void)
 {
     NSString *config = (NSString *)options[@"config"];
     NSString *home = (NSString *)options[@"home"];
-    const BOOL ipv6 = [(NSNumber *)options[@"ipv6"] boolValue];
     if (config.length == 0 || home.length == 0) {
         // Started from Settings without the app: no profile to load
         completionHandler([self errorWithText:@"Open Klash to connect"]);
@@ -88,12 +87,14 @@ static int FindTunnelDescriptor(void)
     v4.includedRoutes = @[ [NEIPv4Route defaultRoute] ];
     settings.IPv4Settings = v4;
 
-    if (ipv6) {
-        NEIPv6Settings *v6 = [[NEIPv6Settings alloc] initWithAddresses:@[ kAddress6 ]
-                                                  networkPrefixLengths:@[ @126 ]];
-        v6.includedRoutes = @[ [NEIPv6Route defaultRoute] ];
-        settings.IPv6Settings = v6;
-    }
+    // The IPv6 default route rides the tunnel like the IPv4 one: left
+    // out, the OS sends v6 around the tunnel and traffic leaks past the
+    // core. Whether AAAA records resolve at all is the core's own ipv6
+    // setting, not the tunnel's business.
+    NEIPv6Settings *v6 = [[NEIPv6Settings alloc] initWithAddresses:@[ kAddress6 ]
+                                              networkPrefixLengths:@[ @126 ]];
+    v6.includedRoutes = @[ [NEIPv6Route defaultRoute] ];
+    settings.IPv6Settings = v6;
 
     NEDNSSettings *dns = [[NEDNSSettings alloc] initWithServers:@[ kDns4 ]];
     // Empty match domain: every query goes to the tunnel's resolver

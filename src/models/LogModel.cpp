@@ -22,7 +22,9 @@ LogModel::LogModel(QObject *parent)
     : QAbstractListModel(parent)
 {
     connect(&m_pollTimer, &QTimer::timeout, this, &LogModel::poll);
-    m_pollTimer.start(250);
+    // Not started here: the visible log page binds polling (a timer that
+    // ticks from construction would poll for the whole session, tab or
+    // no tab)
 }
 
 LogModel *LogModel::instance()
@@ -73,6 +75,25 @@ int LogModel::count() const
 int LogModel::levelFilter() const
 {
     return m_levelFilter;
+}
+
+bool LogModel::polling() const
+{
+    return m_polling;
+}
+
+void LogModel::setPolling(bool polling)
+{
+    if (m_polling == polling) {
+        return;
+    }
+    m_polling = polling;
+    if (m_polling) {
+        m_pollTimer.start(250);
+    } else {
+        m_pollTimer.stop();
+    }
+    Q_EMIT pollingChanged();
 }
 
 bool LogModel::matches(const KlashLogEntry &entry) const

@@ -5,6 +5,8 @@
 #include <QLockFile>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QPainter>
+#include <QPalette>
 #include <QQuickWindow>
 #include <QStandardPaths>
 #include <QThreadPool>
@@ -38,6 +40,7 @@
 
 #include <KlashApp.h>
 #include <KlashCore.h>
+#include <KlashTheme.h>
 #include <ProfileController.h>
 
 #define KLASH_URI "org.maui.klash"
@@ -88,9 +91,10 @@ int main(int argc, char *argv[])
     // Qt.application.version in QML reads this (About card in Settings)
     QCoreApplication::setApplicationVersion(KLASH_VERSION_STRING);
 
-    KAboutData about(QStringLiteral("klash"), i18n("Klash"), KLASH_VERSION_STRING, i18n("A Clash frontend."), KAboutLicense::LGPL_V3, i18n("© 2021-%1 Maui Development Team", QString::number(QDate::currentDate().year())), QString(GIT_BRANCH) + "/" + QString(GIT_COMMIT_HASH));
+    // The source files carry GPL-3.0-or-later and the About card says so
+    KAboutData about(QStringLiteral("klash"), i18n("Klash"), KLASH_VERSION_STRING, i18n("A Clash frontend."), KAboutLicense::GPL_V3, i18n("© 2021-%1 GFWK", QString::number(QDate::currentDate().year())), QString(GIT_BRANCH) + "/" + QString(GIT_COMMIT_HASH));
     about.addAuthor(i18n("GFWK"), i18n("Developer"), QStringLiteral("gofuwako@gmail.com"));
-    about.setHomepage("https://mauikit.org");
+    about.setHomepage("https://github.com/GFWKlash/klash");
     about.setProductName("maui/klash");
     about.setBugAddress("https://github.com/GFWKlash/klash/issues");
     about.setOrganizationDomain(KLASH_URI);
@@ -220,9 +224,12 @@ int main(int argc, char *argv[])
     QObject::connect(core, &KlashCore::modeChanged, modeMenu, updateModeActions);
     updateModeActions();
 
-    // System proxy toggle (ClashX semantics)
+    // System proxy toggle (ClashX semantics). Only with a running core,
+    // as the status chip's menu item is: with the core stopped the OS
+    // proxy would point at a port nothing listens on
     auto systemProxyAction = menu->addAction(QIcon::fromTheme("preferences-system-network"), i18n("System proxy"));
     systemProxyAction->setCheckable(true);
+    systemProxyAction->setEnabled(core->coreRunning());
     systemProxyAction->setChecked(core->systemProxyActive());
     QObject::connect(systemProxyAction, &QAction::triggered, core, [core]() {
         if (core->systemProxyActive()) {
@@ -231,27 +238,57 @@ int main(int argc, char *argv[])
             core->applySystemProxy();
         }
     });
-    QObject::connect(core, &KlashCore::systemProxyActiveChanged, systemProxyAction, [core, systemProxyAction]() {
+    auto updateSystemProxyAction = [core, systemProxyAction]() {
+        systemProxyAction->setEnabled(core->coreRunning());
         systemProxyAction->setChecked(core->systemProxyActive());
-    });
+    };
+    QObject::connect(core, &KlashCore::systemProxyActiveChanged, systemProxyAction, updateSystemProxyAction);
+    QObject::connect(core, &KlashCore::coreRunningChanged, systemProxyAction, updateSystemProxyAction);
 
     menu->addSeparator();
     menu->addAction(QIcon::fromTheme("application-exit"), i18n("Quit"), []() { qApp->quit(); });
 
     // Set systray
     QSystemTrayIcon systray;
-    systray.setIcon(QIcon(":/assets/logo.png"));
+
+    // The tray icon carries a badge in the state color and the tooltip
+    // names the state in words: with the window closed the tray is the
+    // only status the app has (docs/UX.md §2.6)
+    auto updateTrayState = [core, &systray, logo]() {
+        const QColor badge = core->coreRunning() ? KlashTheme::instance()->successColor()
+                           : core->coreStarting() ? KlashTheme::instance()->warningColor()
+                           : (core->startError().length() > 0 ? KlashTheme::instance()->errorColor()
+                                                              : KlashTheme::instance()->unknownColor());
+        QIcon tinted;
+        for (const int size : {16, 22, 32, 64}) {
+            QPixmap pixmap = logo.pixmap(size * 2, size * 2);
+            QPainter painter(&pixmap);
+            painter.setRenderHint(QPainter::Antialiasing);
+            // A filled dot in the state color, ringed with the text ink so
+            // it holds on any menu bar, over the logo's corner
+            const QColor ink = QGuiApplication::palette().color(QPalette::WindowText);
+            const int dot = pixmap.width() / 3;
+            const qreal inset = pixmap.width() / 16.0;
+            painter.setPen(QPen(ink, pixmap.width() / 48.0));
+            painter.setBrush(badge);
+            painter.drawEllipse(QRectF(pixmap.width() - dot - inset,
+                                       pixmap.height() - dot - inset,
+                                       dot, dot));
+            painter.end();
+            tinted.addPixmap(pixmap);
+        }
+        systray.setIcon(tinted);
+        systray.setToolTip(core->coreRunning() ? QStringLiteral("Klash - running")
+                          : core->coreStarting() ? QStringLiteral("Klash - starting")
+                          : (core->startError().length() > 0 ? QStringLiteral("Klash - start failed")
+                                                             : QStringLiteral("Klash - stopped")));
+    };
     systray.setVisible(true);
     systray.setContextMenu(menu);
-
-    // The tooltip follows the core state (color-coded icons are handled by
-    // the status chip inside the app)
-    auto updateTooltip = [core, &systray]() {
-        systray.setToolTip(core->coreRunning() ? QStringLiteral("Klash - running")
-                                               : QStringLiteral("Klash - stopped"));
-    };
-    QObject::connect(core, &KlashCore::coreRunningChanged, &systray, updateTooltip);
-    updateTooltip();
+    QObject::connect(core, &KlashCore::coreRunningChanged, &systray, updateTrayState);
+    QObject::connect(core, &KlashCore::coreStartingChanged, &systray, updateTrayState);
+    QObject::connect(core, &KlashCore::startErrorChanged, &systray, updateTrayState);
+    updateTrayState();
 
     // A left click is left to Qt: it opens the menu, as with any other
     // status item of the system, and reports a Trigger on top, which is

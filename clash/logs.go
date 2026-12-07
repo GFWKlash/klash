@@ -22,8 +22,13 @@ type logEntry struct {
 }
 
 var (
-	logMu      sync.Mutex
-	logRing    = make([]logEntry, 0, logCapacity)
+	logMu sync.Mutex
+	// Fixed-size ring: logHead is the oldest entry, entries live at
+	// (logHead + i) % logCapacity. Shifting a full slice for every line
+	// would be O(n) per log at debug verbosity.
+	logBuf     = make([]logEntry, logCapacity)
+	logHead    int
+	logLen     int
 	logNextSeq uint64 = 1
 	logOnce    sync.Once
 )
@@ -49,11 +54,12 @@ func appendLog(level int, message string) {
 		Message: message,
 	}
 	logNextSeq++
-	if len(logRing) == logCapacity {
-		copy(logRing, logRing[1:])
-		logRing = logRing[:logCapacity-1]
+	logBuf[(logHead+logLen)%logCapacity] = entry
+	if logLen < logCapacity {
+		logLen++
+	} else {
+		logHead = (logHead + 1) % logCapacity
 	}
-	logRing = append(logRing, entry)
 }
 
 // pollLogs returns the entries newer than since and the sequence number to
@@ -62,8 +68,8 @@ func pollLogs(since uint64) ([]logEntry, uint64) {
 	logMu.Lock()
 	defer logMu.Unlock()
 	out := make([]logEntry, 0)
-	for _, e := range logRing {
-		if e.Seq > since {
+	for i := 0; i < logLen; i++ {
+		if e := logBuf[(logHead+i)%logCapacity]; e.Seq > since {
 			out = append(out, e)
 		}
 	}
@@ -74,9 +80,9 @@ func pollLogs(since uint64) ([]logEntry, uint64) {
 func lastErrorLog() string {
 	logMu.Lock()
 	defer logMu.Unlock()
-	for i := len(logRing) - 1; i >= 0; i-- {
-		if logRing[i].Level == int(log.ERROR) {
-			return logRing[i].Message
+	for i := logLen - 1; i >= 0; i-- {
+		if e := logBuf[(logHead+i)%logCapacity]; e.Level == int(log.ERROR) {
+			return e.Message
 		}
 	}
 	return ""

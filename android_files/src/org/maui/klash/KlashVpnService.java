@@ -26,7 +26,6 @@ public class KlashVpnService extends VpnService
 {
     static final String ACTION_START = "org.maui.klash.START";
     static final String ACTION_STOP = "org.maui.klash.STOP";
-    static final String EXTRA_IPV6 = "ipv6";
 
     private static final String TAG = "KlashVpn";
     private static final String CHANNEL_ID = "klash_vpn";
@@ -43,8 +42,16 @@ public class KlashVpnService extends VpnService
     @Override
     public int onStartCommand(Intent intent, int flags, int startId)
     {
-        final String action = intent != null ? intent.getAction() : null;
-        if (ACTION_STOP.equals(action)) {
+        if (intent == null) {
+            // START_STICKY restart after the system killed the process: no
+            // app and no core is up to read the tunnel. Rebuilding the
+            // interface would blackhole every connection behind a
+            // descriptor nobody reads (and lose the user's settings), so
+            // let the service go instead.
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        if (ACTION_STOP.equals(intent.getAction())) {
             shutdown(null);
             return START_NOT_STICKY;
         }
@@ -58,16 +65,18 @@ public class KlashVpnService extends VpnService
         // itself. The core uses them where a profile says "system" DNS.
         final String[] underlyingDnsServers = underlyingDnsServers();
 
-        final boolean ipv6 = intent != null && intent.getBooleanExtra(EXTRA_IPV6, false);
+        // Both address families always ride the tunnel: leaving the IPv6
+        // route out makes the OS send v6 around the VPN, leaking traffic
+        // past the core. Whether AAAA records resolve at all is the core's
+        // own ipv6 setting, not the tunnel's business.
         Builder builder = new Builder()
             .setSession("Klash")
             .setMtu(9000)
             .addAddress(ADDRESS4, 30)
             .addRoute("0.0.0.0", 0)
+            .addAddress(ADDRESS6, 126)
+            .addRoute("::", 0)
             .addDnsServer(DNS4);
-        if (ipv6) {
-            builder.addAddress(ADDRESS6, 126).addRoute("::", 0);
-        }
         if (Build.VERSION.SDK_INT >= 29) {
             builder.setMetered(false);
         }

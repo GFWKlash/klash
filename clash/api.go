@@ -74,10 +74,11 @@ var handlers = map[string]handler{
 	"providers.update": handleUpdateProvider,
 }
 
-//export klashCall
 // klashCall runs one JSON request and returns a JSON response allocated
 // with malloc; release it with klashFree (or free). Safe to call from any
 // thread.
+//
+//export klashCall
 func klashCall(req *C.char) *C.char {
 	return C.CString(dispatch(C.GoString(req)))
 }

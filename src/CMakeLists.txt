@@ -84,7 +84,7 @@ endif()
 
 target_link_libraries(${PROJECT_NAME}
     MauiKit4
-    Qt6::Quick Qt6::Qml Qt6::Network
+    Qt6::Quick Qt6::Qml Qt6::Network Qt6::Concurrent
     KF6::CoreAddons KF6::I18n)
 
 if(UNIX AND NOT APPLE AND NOT ANDROID)
@@ -143,6 +143,7 @@ if(APPLE AND NOT ANDROID AND KLASH_QML_IMPORT_DIR)
             -DCODESIGN=/usr/bin/codesign -DDITTO=/usr/bin/ditto
             "-DVERSION=${PROJECT_VERSION}" "-DARCH=${CMAKE_SYSTEM_PROCESSOR}"
             "-DSIGNING_IDENTITY=${KLASH_MACOS_SIGNING_IDENTITY}"
+            "-DENTITLEMENTS=${CMAKE_SOURCE_DIR}/tools/klash.entitlements"
             -P "${CMAKE_BINARY_DIR}/klash_deploy.cmake"
         DEPENDS ${PROJECT_NAME}
         COMMENT "Deploying ${PROJECT_NAME} for other Macs, into ${CMAKE_BINARY_DIR}/deploy"

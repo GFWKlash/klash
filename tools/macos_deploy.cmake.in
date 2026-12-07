@@ -14,6 +14,9 @@
 #                    takes as long as the app is not downloaded; a name
 #                    from `security find-identity -v -p codesigning` gives
 #                    a signature to notarize.
+#   ENTITLEMENTS     the plist applied on the hardened-runtime path (the
+#                    Developer ID signature), for the JITs and the bundled
+#                    frameworks signed by other teams
 #
 # macdeployqt brings the Qt frameworks, plugins and QML modules. The KDE
 # and MauiKit libraries, QML modules and data are not its to know about:
@@ -655,9 +658,13 @@ set(signing --force --deep --sign "${SIGNING_IDENTITY}")
 if(SIGNING_IDENTITY STREQUAL "-")
     set(signed "ad hoc")
 else()
-    # What notarization asks of a signature
+    # What notarization asks of a signature, plus the entitlements the app
+    # needs under hardened runtime: the Go runtime and the QML engine
+    # allocate executable memory (tools/klash.entitlements), and library
+    # validation would otherwise weigh the bundled frameworks' teams
+    # against the signing identity
     set(signed "as '${SIGNING_IDENTITY}'")
-    list(APPEND signing --options runtime --timestamp)
+    list(APPEND signing --options runtime --timestamp --entitlements "${ENTITLEMENTS}")
 endif()
 execute_process(COMMAND "${CODESIGN}" ${signing} "${app}" RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
 if(NOT result EQUAL 0)
