@@ -31,13 +31,16 @@ def get_full_version():
                 return line.split(" ")[-1].strip()
 
 
+def build_time():
+    return datetime.datetime.now().strftime("%Y-%m-%d-%H%M")
+
+
 def build_clash(version, output="clash.a", env=None):
     # Always write next to this script so the cwd cannot lose the artifact
     output = str(Path(__file__).resolve().parent / output)
-    build_time = datetime.datetime.now().strftime("%Y-%m-%d-%H%M")
     command = ["go", "build", "-trimpath", "-tags", TAGS,
                "-ldflags", '-X "github.com/metacubex/mihomo/constant.Version={}" '
-               '-X "github.com/metacubex/mihomo/constant.BuildTime={}"'.format(version, build_time),
+               '-X "github.com/metacubex/mihomo/constant.BuildTime={}"'.format(version, build_time()),
                "-buildmode=c-archive", "-o", output]
     subprocess.check_call(command, env=env)
     if not Path(output).exists():
@@ -129,7 +132,7 @@ def run():
                                # Without a SONAME the app library records the
                                # build machine's absolute path as its
                                # dependency and fails to load on the device
-                               '-extldflags=-Wl,-soname,{}'.format(version, build_time, output),
+                               '-extldflags=-Wl,-soname,{}'.format(version, build_time(), output),
                                "-buildmode=c-shared", "-o", output],
                               env=env)
         print("build shared library complete:", output)
