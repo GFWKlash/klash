@@ -26,10 +26,16 @@ QML ──► KlashCore / 模型 ──► KlashCoreClient ──► KlashCoreTr
 ## Android ✅（API 36 模拟器端到端验证）
 
 - `android_files/`：`KlashVpnService`（前台服务，建 TUN、`detachFd()` 交给内核，
-  排除本应用避免回环）、`KlashActivity`（接收 VPN 授权结果）、`KlashVpn`（JNI 面）
+  排除本应用避免回环）、`KlashActivity`（接收 VPN 授权与通知权限结果）、
+  `KlashVpn`（JNI 面）
 - 内核构建标签 `cmfa,with_gvisor`：`cmfa` 跳过需要 root 的
   `/data/system/packages.xml` 读取；`with_gvisor` 提供 fd 模式需要的 gVisor 栈。
   “system” DNS 由服务在建隧道前读取底层网络 DNS，经 `dns.setSystem` 注入
+- 隧道无条件接管 IPv4 与 IPv6 默认路由（v6 留在外面会绕过代理直连泄漏）；
+  是否解析 AAAA 由内核自身的 ipv6 设置决定
+- Android 13+ 首次连接时在应用内申请 POST_NOTIFICATIONS（前台服务的通知即
+  系统可见的 VPN 状态）；系统返回键先退应用内层级（分组钻入、弹层），再走
+  系统默认
 - 验证结果：tun0 建立、其他应用（gstatic、GMS mtalk）的连接与 DNS 经过内核、
   断开后 tun0 与前台服务均被清理（截图 `11-android-vpn-*.png`）
 

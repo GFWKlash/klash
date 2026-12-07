@@ -31,9 +31,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # A pinned Go instead of brew's, which floats and once lacked the
+      # version the core needs
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+
       - name: Install dependencies
         run: |
-          brew install cmake ninja extra-cmake-modules qt go
+          brew install cmake ninja extra-cmake-modules qt
           ./tools/setup_macos_deps.sh "$HOME/.local/kde6"
 
       - name: Build the core archive
@@ -59,3 +65,31 @@ jobs:
 
       - name: The UI loads
         run: QT_QPA_PLATFORM=offscreen tools/ci/ui_check.sh build/tests/snapshot/klash_snapshot
+
+  ios-simulator:
+    name: iOS simulator build
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+
+      - name: Build for the simulator
+        run: tools/ci/ios_simulator.sh
+
+  android:
+    name: Android build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+
+      - name: Build the APK
+        run: tools/ci/android.sh

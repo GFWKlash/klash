@@ -39,6 +39,9 @@ M1 与 M0 相互独立可并行；M2 依赖两者。
    redirect。`parseDefaultConfigThenStart` 中的规范化逻辑（mixed-port 回退 7890、
    external-controller 空闲端口探测）原样保留；`StoreSelected` 改为 **true**（持久化
    节点选择）。
+   > 后来在 ux-design 分支：整个 REST 控制器（external-controller/secret）被
+   > 移除——GUI 改走 `klashCall`，控制器地址不再存在；本条的「保留」仅是当时的
+   > 计划，不描述现状。
 3. **新增导出**（补齐写操作，这是 GUI 可用的关键）：
    - `selectProxy(group, name)` — 代理组节点切换（mihomo `constant.Selector.Set`）
    - `urlTestDelay(name, url, timeout)` — 主动延迟测试（proxy `URLTest`）
@@ -125,13 +128,16 @@ M1 与 M0 相互独立可并行；M2 依赖两者。
   （修复 `main.cpp:107-126` 全部 TODO）；可选定时自动更新。
 - 验证：导入订阅 URL → 切换配置 → 代理列表随之变化。
 
-## M6 — 日志页 + 连接页 + 规则页
+## M6 — 日志页 + 连接页 + 规则页 ✅
 
-- LogPage：环形缓冲模型（~5000 条）直接由日志回调注入（扩展 `KlashRedirectLog`），
-  级别过滤；替代目前仅输出控制台。
-- ConnectionsPage：连接快照模型（1s 轮询）+ 上下文关闭连接（`closeConnection`），
-  显示上下行流量。
-- RulesPage：RulesModel（M1 已有规则 getter），搜索过滤。
+已随 ux-design 分支落地，与最初设想的两处差异：日志不再由回调注入
+（`KlashRedirectLog` 已删除），而是 Go 侧 2000 条环形缓冲（`clash/logs.go`）+
+`LogModel` 每 250ms 拉取；整个 REST 控制器已移除，页面数据走 `klashCall`。
+
+- Data 页 Logs tab：`src/models/LogModel.{h,cpp}`（级别过滤、尾随、复制、清空）。
+- Data 页 Connections tab：`src/models/ConnectionsModel.{h,cpp}`（1s 轮询、
+  按 id 差量更新、行内关闭连接）。
+- Data 页 Rules tab：`src/models/RulesModel.{h,cpp}`，payload/类型搜索。
 
 ## M7 — 系统代理集成 + 打包分发（Linux/macOS）
 
@@ -144,9 +150,9 @@ M1 与 M0 相互独立可并行；M2 依赖两者。
 
 ## M8 — Android
 
-- 补 `android_files/`（version.gradle.in 等），ABI 升 arm64-v8a；Qt6 Android 工具链 +
-  `QNativeInterface::QAndroidApplication`；VpnService JNI 桥（建立 VPN 拿 fd 传入
-  mihomo TUN）——参考 ClashMetaForAndroid 的 core-service 模式。
+- 补 `android_files/`（AndroidManifest、VpnService 等），ABI 升 arm64-v8a；Qt6
+  Android 工具链 + `QNativeInterface::QAndroidApplication`；VpnService JNI 桥
+  （建立 VPN 拿 fd 传入 mihomo TUN）——参考 ClashMetaForAndroid 的 core-service 模式。
 
 ## M9 — iOS
 
@@ -179,4 +185,4 @@ providers 管理页、配置覆写（override）、geodata/sniffer/DNS 管理 UI
   NetworkExtension 先例）
 - [Go Wiki: Mobile](https://go.dev/wiki/Mobile)（gomobile bind）
 - [metacubexd](https://github.com/MetaCubeX/metacubexd)（官方 Web 面板，连接/流量
-  展示交互可参考）
+  展示交互可参考；Klash 已移除 REST 控制器，外接面板无法连入，仅作设计参考）

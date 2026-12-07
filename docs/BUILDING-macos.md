@@ -7,8 +7,11 @@ Klash = Qt6/QML (MauiKit 4) 前端 + 内嵌 mihomo 内核（Go cgo c-archive）�
 通过 Homebrew 安装基础工具链：
 
 ```bash
-brew install cmake ninja extra-cmake-modules qt
+brew install cmake ninja extra-cmake-modules qt go
 ```
+
+（`go` 不能少：`build_clash.py` 要用它编译内核，缺了会在「Build the core
+archive」一步报 `FileNotFoundError: 'go'`。）
 
 KDE 框架（Kirigami/KCoreAddons/KI18n/KConfig/KNotifications/MauiMan/MauiKit）
 Homebrew 没有打包，需要从源码构建到本地前缀：
@@ -51,8 +54,9 @@ cmake -B build -G Ninja \
 cmake --build build -j
 ```
 
-运行：`./build/src/klash`。窗口打开、托盘图标出现、日志打印
-`[Clash] Core version v1.19.34` 即为正常。
+运行：`open build/src/Klash.app`（macOS 产物是 app bundle，裸可执行文件在
+`build/src/Klash.app/Contents/MacOS/Klash`）。窗口打开、托盘图标出现、
+日志打印 `[Clash] Core version v1.19.34` 即为正常。
 
 ## 已知事项
 

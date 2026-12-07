@@ -27,7 +27,8 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     if(CMAKE_SYSTEM_NAME STREQUAL "iOS" AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
         set(CMAKE_OSX_DEPLOYMENT_TARGET "18.0" CACHE STRING "Oldest iOS version the app runs on")
     endif()
-    project(klash_mobile LANGUAGES CXX)
+    # Keep in step with KLASH_VERSION in the desktop root CMakeLists
+    project(klash_mobile LANGUAGES CXX VERSION 0.0.1)
     set(KLASH_SRC "${CMAKE_CURRENT_LIST_DIR}/..")
     set(KLASH_CLASH "${KLASH_SRC}/../clash")
 else()
@@ -129,12 +130,15 @@ endif()
 
 if(ANDROID)
     # Manifest with the VPN service and the QtActivity subclass, plus the
-    # Java side of the VPN (org.maui.klash.*)
+    # Java side of the VPN (org.maui.klash.*). The version comes from the
+    # project, the code from the build date, so every rebuild outranks the
+    # last one on the device (an int under 2^31).
+    string(TIMESTAMP KLASH_ANDROID_VERSION_CODE "%y%m%d")
     set_target_properties(klash_mobile PROPERTIES
         QT_ANDROID_PACKAGE_SOURCE_DIR "${KLASH_SRC}/../android_files"
         QT_ANDROID_TARGET_SDK_VERSION 35
-        QT_ANDROID_VERSION_NAME "0.0.1"
-        QT_ANDROID_VERSION_CODE 1)
+        QT_ANDROID_VERSION_NAME "${PROJECT_VERSION}"
+        QT_ANDROID_VERSION_CODE "${KLASH_ANDROID_VERSION_CODE}")
 endif()
 
 target_include_directories(klash_mobile PRIVATE
