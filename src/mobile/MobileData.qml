@@ -26,6 +26,22 @@ Pane
         polling: _dataTabBar.currentIndex === 0
     }
 
+    // The log model ticks even while nothing changes, so it polls only
+    // while its own segment is the visible one
+    Binding
+    {
+        target: Klash.Logs
+        property: "polling"
+        value: _dataTabBar.currentIndex === 1
+    }
+
+    // Named for MobileMain, which lands the error banner's "View logs"
+    // action here
+    function showLogs()
+    {
+        _dataTabBar.currentIndex = 1
+    }
+
     Klash.RulesModel
     {
         id: _rulesSource
@@ -156,8 +172,10 @@ Pane
                                 Accessible.name: qsTr("Close connection")
                                 onClicked:
                                 {
-                                    _connModel.closeConnection(_connDelegate.model.id)
-                                    root.notify(qsTr("Connection closed"))
+                                    if (_connModel.closeConnection(_connDelegate.model.id))
+                                        root.notify(qsTr("Connection closed"))
+                                    else
+                                        root.notifyError(qsTr("Failed to close the connection"))
                                 }
                             }
                         }
@@ -236,8 +254,16 @@ Pane
 
                         delegate: Label
                         {
+                            id: _logLine
+
                             required property var model
                             required property int index
+
+                            // Level name next to the color: color never
+                            // carries the state alone (docs/UX.md §7)
+                            readonly property string levelName: model.level === 3 ? qsTr("error")
+                                                              : model.level === 2 ? qsTr("warning")
+                                                              : model.level === 0 ? qsTr("debug") : ""
 
                             width: _logView.width - 16
                             x: 8
@@ -248,7 +274,8 @@ Pane
                             color: model.level === 3 ? Klash.KlashTheme.errorColor
                                  : (model.level === 2 ? Klash.KlashTheme.warningColor
                                  : (model.level === 0 ? Klash.KlashTheme.unknownColor : palette.windowText))
-                            text: model.time + "  " + model.message
+                            text: (levelName.length > 0 ? levelName + "  " : "")
+                                  + model.time + "  " + model.message
                         }
                     }
                 }

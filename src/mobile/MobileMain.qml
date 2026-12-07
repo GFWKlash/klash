@@ -111,18 +111,114 @@ ApplicationWindow
         }
     }
 
-    StackLayout
+    // Abnormal states that deserve a persistent banner (docs/UX.md §2.5):
+    // a failed start, and no profile to route through. Merely being
+    // disconnected is the resting state of a VPN app and stays on Home.
+    readonly property bool startFailed: Klash.KlashCore.startError.length > 0 && !Klash.KlashCore.coreRunning
+    readonly property bool noProfile: !startFailed && Klash.Profiles.profiles.length === 0
+
+    ColumnLayout
     {
         anchors.fill: parent
-        // No safe-area margins here: the pages are Panes, and Controls pad
-        // for the status bar and notch themselves since Qt 6.9
-        currentIndex: _tabBar.currentIndex
+        spacing: 0
 
-        MobileHome {}
-        MobileProxies {}
-        MobileProfiles {}
-        MobileData {}
-        MobileSettings {}
+        // The banner: named state, one action that leads out of it
+        Rectangle
+        {
+            id: _banner
+
+            property bool failed: root.startFailed
+
+            Layout.fillWidth: true
+            visible: root.startFailed || root.noProfile
+            implicitHeight: 44
+            color: failed ? Qt.rgba(Klash.KlashTheme.errorColor.r, Klash.KlashTheme.errorColor.g,
+                                    Klash.KlashTheme.errorColor.b, 0.14)
+                          : Qt.rgba(Klash.KlashTheme.warningColor.r, Klash.KlashTheme.warningColor.g,
+                                    Klash.KlashTheme.warningColor.b, 0.14)
+
+            RowLayout
+            {
+                anchors.fill: parent
+                anchors.leftMargin: 16
+                anchors.rightMargin: 8
+                spacing: 8
+
+                // The color is repeated by the words next to it
+                Rectangle
+                {
+                    width: 9
+                    height: 9
+                    radius: 4.5
+                    color: _banner.failed ? Klash.KlashTheme.errorColor : Klash.KlashTheme.warningColor
+                }
+
+                Label
+                {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    font.pointSize: 12
+                    text: _banner.failed ? qsTr("The proxy failed to start")
+                                         : qsTr("No profile: traffic goes direct")
+                }
+
+                ToolButton
+                {
+                    palette.buttonText: root.palette.accent
+                    font.pointSize: 12
+                    font.weight: Font.DemiBold
+                    text: _banner.failed ? qsTr("View logs") : qsTr("Add a profile")
+                    Accessible.name: text
+                    onClicked:
+                    {
+                        if (_banner.failed)
+                        {
+                            root.showTab(3)
+                            _dataPage.showLogs()
+                        }
+                        else
+                        {
+                            root.showTab(2)
+                        }
+                    }
+                }
+            }
+        }
+
+        StackLayout
+        {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            // No safe-area margins here: the pages are Panes, and Controls pad
+            // for the status bar and notch themselves since Qt 6.9
+            currentIndex: _tabBar.currentIndex
+
+            // The system back key (docs/UX.md §2.4): undo in-page depth
+            // first, leave the app only from where nothing is open. Unhandled
+            // key presses climb the parents, so the layout sees whatever its
+            // pages (text fields aside, which swallow their own keys) let
+            // through; popups close themselves on the same key before it
+            // ever gets here.
+            Keys.onPressed: (event) =>
+            {
+                if (event.key !== Qt.Key_Back && event.key !== Qt.Key_Escape)
+                    return
+                // The keyboard closes first, as the system does elsewhere
+                if (Qt.inputMethod.visible)
+                    return
+                if (_tabBar.currentIndex === 1 && _proxiesPage.currentGroup.length > 0)
+                {
+                    _proxiesPage.currentGroup = ""
+                    event.accepted = true
+                }
+            }
+
+            MobileHome {}
+            MobileProxies { id: _proxiesPage }
+            MobileProfiles {}
+            MobileData { id: _dataPage }
+            MobileSettings {}
+        }
     }
 
     // Global feedback layer (docs/UX.md §3.2): backend errors are visible

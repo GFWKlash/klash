@@ -34,6 +34,20 @@ Pane
         group: control.currentGroup
     }
 
+    // Search over the member names (docs/UX.md §3.5)
+    Klash.SortFilterProxyModel
+    {
+        id: _membersProxy
+
+        sourceModel: _membersModel
+        filterRoleNames: ["name"]
+        filterString: _filterField.text
+    }
+
+    // The whole-group delay test runs as one core call; the button stays
+    // on "Testing…" until its groupTested lands, so taps cannot stack it
+    property string _testingGroup: ""
+
     Connections
     {
         target: Klash.KlashCore
@@ -42,6 +56,8 @@ Pane
 
         function onGroupTested(group)
         {
+            if (group === control._testingGroup)
+                control._testingGroup = ""
             if (group === control.currentGroup)
                 _membersModel.refresh()
             _groupsModel.refresh()
@@ -98,10 +114,29 @@ Pane
                 rightPadding: 0
                 palette.buttonText: control.palette.accent
                 font.pointSize: 13
-                text: qsTr("Test")
+                enabled: control._testingGroup.length === 0
+                text: control._testingGroup.length > 0 ? qsTr("Testing…") : qsTr("Test")
                 Accessible.name: qsTr("Test the delay of every node")
-                onClicked: Klash.KlashCore.testGroup(control.currentGroup)
+                onClicked:
+                {
+                    if (control._testingGroup.length > 0)
+                        return
+                    control._testingGroup = control.currentGroup
+                    Klash.KlashCore.testGroup(control.currentGroup)
+                }
             }
+        }
+
+        // Filter for the members, above the list (docs/UX.md §3.5)
+        TextField
+        {
+            id: _filterField
+            Layout.fillWidth: true
+            Layout.bottomMargin: 8
+            visible: control.currentGroup.length > 0
+            placeholderText: qsTr("Filter nodes")
+            // No capitalised "Filter", no autocorrect on node names
+            inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
         }
 
         // ---- Group list ----
@@ -163,12 +198,23 @@ Pane
         }
 
         // ---- Group members ----
+        // Nothing matches the filter: say so instead of an empty list
+        EmptyState
+        {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: control.currentGroup.length > 0 && _membersProxy.count === 0
+                     && _filterField.text.length > 0 && _membersModel.count > 0
+            title: qsTr("No matching nodes")
+            description: qsTr("Nothing matches %1.").arg(_filterField.text)
+        }
+
         ListView
         {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: control.currentGroup.length > 0
-            model: _membersModel
+            visible: control.currentGroup.length > 0 && _membersProxy.count > 0
+            model: _membersProxy
 
             // The check on the row says which node is in use
             delegate: NodeRow

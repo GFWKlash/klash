@@ -102,7 +102,9 @@ Pane
             first: false
             last: true
             title: qsTr("Start the core at launch")
-            onClicked: _autoStart.toggle(), _autoStart.toggled()
+            // toggle() alone: it emits toggled() itself, and the second
+            // emission ran the handler twice per tap
+            onClicked: _autoStart.toggle()
 
             Switch
             {
@@ -111,6 +113,37 @@ Pane
                 onToggled:
                 {
                     Klash.KlashCore.startCoreAtLaunch = checked
+                    root.notify(qsTr("Applied"))
+                }
+            }
+        }
+
+        // ---- Application ----
+        Label
+        {
+            Layout.topMargin: 24
+            Layout.bottomMargin: 8
+            font.weight: Font.Bold
+            text: qsTr("Application")
+        }
+
+        // Motion budget (docs/UX.md §6.5): transitions finish instantly
+        // while it is on
+        ListRow
+        {
+            Layout.fillWidth: true
+            first: true
+            last: true
+            title: qsTr("Reduce motion")
+            onClicked: _reduceMotion.toggle()
+
+            Switch
+            {
+                id: _reduceMotion
+                checked: Klash.KlashTheme.reducedMotion
+                onToggled:
+                {
+                    Klash.KlashTheme.reducedMotion = checked
                     root.notify(qsTr("Applied"))
                 }
             }

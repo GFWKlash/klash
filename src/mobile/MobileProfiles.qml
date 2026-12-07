@@ -156,8 +156,9 @@ Pane
 
                 onClicked:
                 {
-                    if (!Klash.Profiles.activate(modelData.id))
-                        root.notifyError(qsTr("Failed to activate %1").arg(modelData.name))
+                    // Feedback arrives through the backend's signals ("Switched
+                    // to" or the failure); clicking the active row is a no-op
+                    Klash.Profiles.activate(modelData.id)
                 }
             }
         }
@@ -191,16 +192,18 @@ Pane
                     if (url.length === 0)
                         return
                     Qt.inputMethod.hide()
+                    // The field keeps the URL until the import lands: a
+                    // failure leaves it there for a retry (the error shows
+                    // below; the snackbar repeats it anywhere)
                     Klash.Profiles.importFromUrl(url, "")
-                    _urlField.clear()
                 }
 
                 // Same height as the field so the row reads as one control.
                 // Follows the field: Material's outlined field won't shrink
                 // to 44
                 Layout.preferredHeight: _urlField.height
-                enabled: _urlField.text.trim().length > 0
-                text: qsTr("Import")
+                enabled: _urlField.text.trim().length > 0 && !Klash.Profiles.fetching
+                text: Klash.Profiles.fetching ? qsTr("Downloading…") : qsTr("Import")
                 onClicked: importUrl()
             }
         }
@@ -212,6 +215,17 @@ Pane
             Layout.fillWidth: true
             wrapMode: Text.WrapAnywhere
             text: Klash.Profiles.lastError
+        }
+    }
+
+    // The field clears when the import has landed, not when the tap happens
+    Connections
+    {
+        target: Klash.Profiles
+
+        function onProfileImported(id)
+        {
+            _urlField.clear()
         }
     }
 

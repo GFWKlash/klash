@@ -169,10 +169,10 @@ Pane
 
                 Repeater
                 {
-                    model: [ { label: qsTr("Upload"), arrow: "↑", rate: Klash.KlashCore.realtimeUp,
-                               total: Klash.KlashCore.totalUp },
-                             { label: qsTr("Download"), arrow: "↓", rate: Klash.KlashCore.realtimeDown,
-                               total: Klash.KlashCore.totalDown } ]
+                    // Constant on purpose: the rate/total values are read in
+                    // the delegates, so a new tick never rebuilds them
+                    model: [ { label: qsTr("Upload"), arrow: "↑", up: true },
+                             { label: qsTr("Download"), arrow: "↓", up: false } ]
 
                     ColumnLayout
                     {
@@ -184,9 +184,11 @@ Pane
                         Label { opacity: 0.68; font.pointSize: 11
                                 text: modelData.arrow + " " + modelData.label }
                         Label { font.pointSize: 17; font.weight: Font.DemiBold
-                                text: Klash.KlashTheme.formatBytes(modelData.rate) + "/s" }
+                                text: Klash.KlashTheme.formatBytes(modelData.up ? Klash.KlashCore.realtimeUp
+                                                                                : Klash.KlashCore.realtimeDown) + "/s" }
                         Label { opacity: 0.68; font.pointSize: 11
-                                text: qsTr("%1 total").arg(Klash.KlashTheme.formatBytes(modelData.total)) }
+                                text: qsTr("%1 total").arg(Klash.KlashTheme.formatBytes(modelData.up ? Klash.KlashCore.totalUp
+                                                                                                     : Klash.KlashCore.totalDown)) }
                     }
                 }
             }
@@ -297,11 +299,11 @@ Pane
 
         enter: Transition
         {
-            NumberAnimation { property: "y"; from: control.Window.height; duration: 220; easing.type: Easing.OutCubic }
+            NumberAnimation { property: "y"; from: control.Window.height; duration: Klash.KlashTheme.reducedMotion ? 0 : 220; easing.type: Easing.OutCubic }
         }
         exit: Transition
         {
-            NumberAnimation { property: "y"; to: control.Window.height; duration: 180; easing.type: Easing.InCubic }
+            NumberAnimation { property: "y"; to: control.Window.height; duration: Klash.KlashTheme.reducedMotion ? 0 : 180; easing.type: Easing.InCubic }
         }
 
         // Rounded on top only: the bottom runs off the screen edge
