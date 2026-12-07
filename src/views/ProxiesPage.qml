@@ -278,7 +278,7 @@ Maui.Page
                     {
                         x: Maui.Style.space.big
                         opacity: 0.7
-                        text: i18n("%1 proxy groups").arg(_groupsModel.count)
+                        text: i18np("%1 proxy group", "%1 proxy groups", _groupsModel.count)
                     }
                 }
 
@@ -294,7 +294,7 @@ Maui.Page
 
                     label1.text: model.name
                     label2.text: model.typeString
-                                 + (model.groupCount > 0 ? " · " + i18n("%1 nodes").arg(model.groupCount) : "")
+                                 + (model.groupCount > 0 ? " · " + i18np("%1 node", "%1 nodes", model.groupCount) : "")
                                  + (model.now.length > 0 ? " · " + i18n("now: %1").arg(model.now) : "")
 
                     onClicked:
@@ -433,6 +433,12 @@ Maui.Page
                         label3.color: _memberDelegate.isCurrentItem ? control.Maui.Theme.highlightedTextColor
                                                                     : Klash.KlashTheme.delayColor(model.delay)
                         label3.font.bold: true
+                        // The ✓ repeats the selection beyond its color
+                        // (docs/UX.md §7): it rides under the delay, in the
+                        // row's own ink on the highlighted background
+                        label4.text: _memberDelegate.isCurrentItem ? "✓" : ""
+                        label4.color: control.Maui.Theme.highlightedTextColor
+                        label4.font.bold: true
 
                         onClicked:
                         {

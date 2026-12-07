@@ -116,13 +116,16 @@ AbstractButton
 
         MenuSeparator {}
 
-        // mihomo mode enum: Global=0, Rule=1, Direct=2
+        // mihomo mode enum: Global=0, Rule=1, Direct=2. A refused change
+        // snaps its check back through the mode binding; the snackbar says
+        // so, as on the Home segments.
         MenuItem
         {
             checkable: true
             checked: Klash.KlashCore.mode === 0
             text: i18n("Global")
-            onTriggered: Klash.KlashCore.setMode(0)
+            onTriggered: if (!Klash.KlashCore.setMode(0))
+                             root.notifyError(i18n("Failed to change the mode"))
         }
 
         MenuItem
@@ -130,7 +133,8 @@ AbstractButton
             checkable: true
             checked: Klash.KlashCore.mode === 1
             text: i18n("Rule")
-            onTriggered: Klash.KlashCore.setMode(1)
+            onTriggered: if (!Klash.KlashCore.setMode(1))
+                             root.notifyError(i18n("Failed to change the mode"))
         }
 
         MenuItem
@@ -138,7 +142,8 @@ AbstractButton
             checkable: true
             checked: Klash.KlashCore.mode === 2
             text: i18n("Direct")
-            onTriggered: Klash.KlashCore.setMode(2)
+            onTriggered: if (!Klash.KlashCore.setMode(2))
+                             root.notifyError(i18n("Failed to change the mode"))
         }
 
         MenuSeparator {}

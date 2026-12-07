@@ -144,8 +144,11 @@ Maui.Page
                     }
                 }
 
+                // The transparent-proxy inbounds exist on Linux alone;
+                // showing them elsewhere invites editing dead settings
                 SettingRow
                 {
+                    visible: Qt.platform.os === "linux"
                     label: i18n("Redir port")
                     hintError: control.portConflict(control.ports[3])
                     hint: hintError ? i18n("Same as another port")
@@ -169,6 +172,7 @@ Maui.Page
 
                 SettingRow
                 {
+                    visible: Qt.platform.os === "linux"
                     label: i18n("TProxy port")
                     hintError: control.portConflict(control.ports[4])
                     hint: hintError ? i18n("Same as another port")

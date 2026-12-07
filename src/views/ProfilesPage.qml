@@ -66,7 +66,9 @@ Maui.Page
     {
         id: _fileDialog
         nameFilters: ["Clash configs (*.yaml *.yml)"]
-        onAccepted: Klash.Profiles.importFromFile(file.toLocalFile(), "")
+        // selectedFile, not file: Qt 6's FileDialog has no property of the
+        // latter name, and the lookup threw into nowhere
+        onAccepted: Klash.Profiles.importFromFile(selectedFile.toLocalFile(), "")
     }
 
     Popup
@@ -188,7 +190,7 @@ Maui.Page
             {
                 x: Maui.Style.space.big
                 opacity: 0.7
-                text: i18n("%1 profiles").arg(Klash.Profiles.profiles.length)
+                text: i18np("%1 profile", "%1 profiles", Klash.Profiles.profiles.length)
             }
 
             Label
@@ -240,8 +242,12 @@ Maui.Page
 
             onClicked:
             {
-                if (!Klash.Profiles.activate(modelData.id))
-                    root.notifyError(i18n("Failed to activate %1").arg(modelData.name))
+                // Feedback arrives through the backend's signals: the
+                // snackbar reports "Switched to" or the failure (the
+                // activation reloads off the GUI thread, so activate is
+                // async and returns nothing). Clicking the active row is
+                // a no-op by design.
+                Klash.Profiles.activate(modelData.id)
             }
 
             // Actions sit on their own row so it's clear which profile

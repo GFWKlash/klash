@@ -30,7 +30,12 @@ Maui.Page
 
     function focusSearch()
     {
-        (_tabBar.currentIndex === 0 ? _connSearch : _rulesSearch).forceActiveFocus()
+        // The Logs tab has no search field: its filter is the level
+        // dropdown, and focusing an invisible field would eat keystrokes
+        if (_tabBar.currentIndex === 0)
+            _connSearch.forceActiveFocus()
+        else if (_tabBar.currentIndex === 2)
+            _rulesSearch.forceActiveFocus()
     }
 
 
@@ -84,7 +89,17 @@ Maui.Page
     Klash.ConnectionsModel
     {
         id: _connectionsModel
-        polling: _tabBar.currentIndex === 0
+        // Only while this page and the connections tab are on screen
+        polling: Klash.Nav.currentPageIndex === 3 && _tabBar.currentIndex === 0
+    }
+
+    // The log model ticks even while nothing changes, so it polls only
+    // while its own tab is the visible one
+    Binding
+    {
+        target: Klash.Logs
+        property: "polling"
+        value: Klash.Nav.currentPageIndex === 3 && _tabBar.currentIndex === 1
     }
 
     // Search over connections (docs/UX.md §3.5): host, rule and chain text
@@ -162,7 +177,7 @@ Maui.Page
                         Label
                         {
                             opacity: 0.7
-                            text: i18n("%1 active connections").arg(_connProxy.count)
+                            text: i18np("%1 active connection", "%1 active connections", _connProxy.count)
                         }
 
                         Item { Layout.fillWidth: true }
@@ -295,7 +310,7 @@ Maui.Page
                         ComboBox
                         {
                             id: _logFilter
-                            model: ["All levels", "Debug", "Info", "Warning", "Error"]
+                            model: [i18n("All levels"), i18n("Debug"), i18n("Info"), i18n("Warning"), i18n("Error")]
                             currentIndex: Klash.Logs.levelFilter + 1
                             onActivated: Klash.Logs.levelFilter = currentIndex - 1
                         }
@@ -305,7 +320,7 @@ Maui.Page
                         Label
                         {
                             opacity: 0.7
-                            text: i18n("%1 entries").arg(Klash.Logs.count)
+                            text: i18np("%1 entry", "%1 entries", Klash.Logs.count)
                         }
                     }
 
@@ -330,25 +345,50 @@ Maui.Page
 
                         delegate: Item
                         {
+                            id: _logDelegate
+
                             required property var model
                             required property int index
+
+                            // Level name next to the color: color never
+                            // carries the state alone (docs/UX.md §7)
+                            readonly property string levelName: model.level === 3 ? i18n("error")
+                                                              : model.level === 2 ? i18n("warning")
+                                                              : model.level === 0 ? i18n("debug") : ""
 
                             width: ListView.view.width
                             implicitHeight: _logRow.implicitHeight + 4
 
-                            Label
+                            RowLayout
                             {
                                 id: _logRow
                                 width: parent.width - Maui.Style.space.big * 2
                                 x: Maui.Style.space.big
-                                wrapMode: Text.WrapAnywhere
-                                font.family: Klash.KlashTheme.systemFixedFontFamily
-                                font.pointSize: Maui.Style.defaultFontSize * 0.85
-                                color: model.level === 3 ? Klash.KlashTheme.errorColor
-                                     : (model.level === 2 ? Klash.KlashTheme.warningColor
-                                     : (model.level === 0 ? Klash.KlashTheme.unknownColor
-                                                          : control.Maui.Theme.textColor))
-                                text: model.time + "  " + model.message
+                                spacing: Maui.Style.space.small
+
+                                Label
+                                {
+                                    visible: _logDelegate.levelName.length > 0
+                                    text: _logDelegate.levelName
+                                    font.pointSize: Maui.Style.defaultFontSize * 0.7
+                                    font.bold: true
+                                    color: _logDelegate.model.level === 3 ? Klash.KlashTheme.errorColor
+                                         : (_logDelegate.model.level === 2 ? Klash.KlashTheme.warningColor
+                                                                           : Klash.KlashTheme.unknownColor)
+                                }
+
+                                Label
+                                {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WrapAnywhere
+                                    font.family: Klash.KlashTheme.systemFixedFontFamily
+                                    font.pointSize: Maui.Style.defaultFontSize * 0.85
+                                    color: _logDelegate.model.level === 3 ? Klash.KlashTheme.errorColor
+                                         : (_logDelegate.model.level === 2 ? Klash.KlashTheme.warningColor
+                                         : (_logDelegate.model.level === 0 ? Klash.KlashTheme.unknownColor
+                                                                           : control.Maui.Theme.textColor))
+                                    text: _logDelegate.model.time + "  " + _logDelegate.model.message
+                                }
                             }
                         }
                     }
@@ -433,7 +473,7 @@ Maui.Page
                         Label
                         {
                             opacity: 0.7
-                            text: i18n("%1 rules").arg(_rulesProxy.count)
+                            text: i18np("%1 rule", "%1 rules", _rulesProxy.count)
                         }
 
                         Item { Layout.fillWidth: true }

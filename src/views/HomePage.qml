@@ -125,9 +125,14 @@ Maui.Page
                             Layout.fillWidth: true
                             elide: Text.ElideRight
                             opacity: 0.7
+                            // The address the core actually bound ("*" in a
+                            // profile means every interface)
+                            readonly property string host: Klash.KlashCore.boundAddress.length === 0 ? "127.0.0.1"
+                                                          : (Klash.KlashCore.boundAddress === "*" ? "0.0.0.0"
+                                                                                                 : Klash.KlashCore.boundAddress)
                             text: Klash.KlashCore.coreRunning
                                   ? Klash.KlashCore.coreVersion
-                                    + " · " + i18n("proxy at 127.0.0.1:%1").arg(Klash.KlashCore.mixedPort)
+                                    + " · " + i18n("proxy at %1:%2").arg(host).arg(Klash.KlashCore.mixedPort)
                                   : Klash.KlashCore.coreVersion
                         }
                     }
@@ -255,7 +260,10 @@ Maui.Page
                             ButtonGroup.group: _modeGroup
                             checkable: true
                             checked: Klash.KlashCore.mode === modelData.value
-                            onClicked: Klash.KlashCore.setMode(modelData.value)
+                            // On a refusal the checked binding snaps back on
+                            // its own; say why instead of flipping silently
+                            onClicked: if (!Klash.KlashCore.setMode(modelData.value))
+                                           root.notifyError(i18n("Failed to change the mode"))
 
                             background: Rectangle
                             {
