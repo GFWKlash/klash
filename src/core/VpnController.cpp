@@ -55,6 +55,7 @@ VpnController::VpnController(QObject *parent)
             // The local proxy still holds the ports, so the VPN start
             // that waited for it cannot go ahead
             m_startAfterStop = false;
+            m_vpnStopInProgress = false;
             setState(Disconnected);
             Q_EMIT error(reason);
             return;
@@ -64,6 +65,7 @@ VpnController::VpnController(QObject *parent)
         }
         // The stop did not happen: the core and the tunnel are still up,
         // so the honest state is connected again
+        m_vpnStopInProgress = false;
         setState(Connected);
         Q_EMIT error(reason);
     });
@@ -76,6 +78,16 @@ VpnController::VpnController(QObject *parent)
             return;
         }
         if (m_state == Connected || m_state == Disconnecting) {
+            if (m_vpnStopInProgress) {
+                // The system tore the VPN down itself (the user revoked
+                // it, another VPN app took over): the service has already
+                // removed its own interface and foreground notification,
+                // and from the background we could not even reach it with
+                // another stop (Android background start limits)
+                m_vpnStopInProgress = false;
+                setState(Disconnected);
+                return;
+            }
             // Stopped from the UI (or the core went away): the interface
             // must not stay up with nothing behind it
             if (m_backend) {
@@ -206,8 +218,12 @@ void VpnController::onVpnStopped(const QString &reason)
     QMetaObject::invokeMethod(this, [this, reason]() {
         auto *core = KlashCore::instance();
         if (core->tunActive() && core->coreRunning()) {
-            // The descriptor is gone; the core must let go of it too
+            // The descriptor is gone; the core must let go of it too.
+            // The stop that follows was asked for by the system: when the
+            // core reports back, the interface is already gone and the
+            // service must not be reached again
             setState(Disconnecting);
+            m_vpnStopInProgress = true;
             core->stopCore();
         } else {
             setState(Disconnected);

@@ -555,11 +555,19 @@ QString KlashCore::reloadConfig(const QString &path)
     if (!error.isEmpty()) {
         return error;
     }
+    adoptReloadedConfig();
+    return {};
+}
+
+// The reload itself blocks (a full config parse) and belongs on a worker;
+// whoever reloaded the core through the client directly calls this on the
+// GUI thread afterwards to bring the cached state back in step
+void KlashCore::adoptReloadedConfig()
+{
     setGeneral(client()->general());
     applyPreferences();
     refreshProxies();
     Q_EMIT configReloaded();
-    return {};
 }
 
 bool KlashCore::setMode(int mode)

@@ -224,6 +224,13 @@ func reloadCore(path string) error {
 	stateMu.Lock()
 	defer stateMu.Unlock()
 
+	if !running {
+		// Reloading would recreate listeners around a core that is not
+		// there, as with config.patch; the app records the choice and
+		// loads it at the next start instead.
+		return fmt.Errorf("the core is not running")
+	}
+
 	buf, err := readConfig(path)
 	if err != nil {
 		return err

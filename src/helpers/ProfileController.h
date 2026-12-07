@@ -6,9 +6,11 @@
 
 #pragma once
 
-#include <QObject>
 #include <QNetworkAccessManager>
+#include <QObject>
 #include <QVariantList>
+
+#include <functional>
 
 /*
  * Manages the clash configuration profiles: import from file or
@@ -42,8 +44,10 @@ public:
     Q_INVOKABLE void reload();
     Q_INVOKABLE void importFromUrl(const QString &url, const QString &name);
     Q_INVOKABLE void importFromFile(const QString &path, const QString &name);
-    // Hot-switches the running core to the profile; records it as active
-    Q_INVOKABLE bool activate(const QString &id);
+    // Hot-switches the running core to the profile and records it as
+    // active; clicking the active profile does nothing. The outcome comes
+    // back through profileActivated / profileError
+    Q_INVOKABLE void activate(const QString &id);
     Q_INVOKABLE void removeProfile(const QString &id);
     // Re-download a remote profile from its source URL
     Q_INVOKABLE void updateProfile(const QString &id);
@@ -65,11 +69,15 @@ private:
     bool saveIndex();
     void addProfile(const QString &name, const QString &source,
                     const QString &content, const QVariantMap &userInfo);
-    bool verifyContent(const QByteArray &content);
-    // Apply a profile file to the running core (no-op when stopped)
-    bool reloadRunningCore(const QString &path);
+    // Verifies / applies on the pool, then runs the continuation on the
+    // GUI thread; verifyAsync's continuation is the success path only
+    void verifyAsync(const QByteArray &content, const std::function<void()> &onDone);
+    void reloadCoreAsync(const QString &path, const std::function<void(bool)> &onDone);
     QVariantMap findProfile(const QString &id) const;
     void fetchUrl(const QString &id, const QString &url, const QString &name);
+    // The refresh path of fetchUrl, once the new content is verified
+    void applyUpdate(const QString &id, const QString &content,
+                     const QVariantMap &userInfo);
     void setError(const QString &message);
     // Download bookkeeping; downloads can run concurrently
     void beginFetch();

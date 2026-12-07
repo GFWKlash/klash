@@ -106,6 +106,9 @@ public:
     // state it changes (mode, ports, proxies). Returns the error, if any;
     // a no-op returning success when the core is stopped.
     QString reloadConfig(const QString &path);
+    // The state half of reloadConfig: re-reads what a reload changed, for
+    // callers that ran the (blocking) reload itself on a worker
+    Q_INVOKABLE void adoptReloadedConfig();
     // Use a specific config file for the next start (profile support);
     // an empty path falls back to the default config
     Q_INVOKABLE void setConfigOverride(const QString &path);

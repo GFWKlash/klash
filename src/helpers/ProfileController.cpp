@@ -15,12 +15,15 @@
 #include <QDebug>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonObject>
+#include <QMetaObject>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QUuid>
+#include <QtConcurrent/QtConcurrentRun>
 
 #include "KlashCore.h"
 #include "KlashCoreClient.h"
@@ -190,14 +193,45 @@ QString ProfileController::activeProfilePath() const
     return profilesDir() + "/" + p.value(QStringLiteral("fileName")).toString();
 }
 
-bool ProfileController::verifyContent(const QByteArray &content)
+// Verifies a configuration on the pool (the parse can take a while on a
+// multi-MB subscription) and runs onDone on the GUI thread when it holds;
+// a failure is recorded and stops the chain there. beginFetch/endFetch
+// keep the busy indicator honest through the whole import, download
+// included.
+void ProfileController::verifyAsync(const QByteArray &content, const std::function<void()> &onDone)
 {
-    const QString error = KlashCoreClient::instance()->verify(content);
-    if (!error.isEmpty()) {
-        setError(error);
-        return false;
-    }
-    return true;
+    beginFetch();
+    (void)QtConcurrent::run([this, content, onDone]() {
+        const QString error = KlashCoreClient::instance()->verify(content);
+        QMetaObject::invokeMethod(this, [this, onDone, error]() {
+            endFetch();
+            if (!error.isEmpty()) {
+                setError(error);
+                return;
+            }
+            onDone();
+        }, Qt::QueuedConnection);
+    });
+}
+
+// Applies a config file to the running core on the pool and reports back
+// on the GUI thread. A stopped core has nothing to apply: the caller
+// decides what that means (activate() records the choice for next start).
+void ProfileController::reloadCoreAsync(const QString &path, const std::function<void(bool)> &onDone)
+{
+    beginFetch();
+    (void)QtConcurrent::run([this, path, onDone]() {
+        const QString error = KlashCoreClient::instance()->reload(path);
+        QMetaObject::invokeMethod(this, [this, onDone, error]() {
+            endFetch();
+            if (!error.isEmpty()) {
+                setError(error);
+            } else {
+                KlashCore::instance()->adoptReloadedConfig();
+            }
+            onDone(error.isEmpty());
+        }, Qt::QueuedConnection);
+    });
 }
 
 void ProfileController::addProfile(const QString &name, const QString &source,
@@ -253,15 +287,13 @@ void ProfileController::importFromFile(const QString &path, const QString &name)
         return;
     }
     const QString content = QString::fromUtf8(file.readAll());
-    if (!verifyContent(content.toUtf8())) {
-        return;
-    }
-
     const QFileInfo info(path);
-    addProfile(name.isEmpty() ? info.baseName() : name,
-               QStringLiteral("file:") + path,
-               content,
-               {});
+    verifyAsync(content.toUtf8(), [this, name, path, info, content]() {
+        addProfile(name.isEmpty() ? info.baseName() : name,
+                   QStringLiteral("file:") + path,
+                   content,
+                   {});
+    });
 }
 
 // Downloads a subscription. id empty imports a new profile from it; a
@@ -302,57 +334,65 @@ void ProfileController::fetchUrl(const QString &id, const QString &url, const QS
         }
 
         const QString content = QString::fromUtf8(*buffer);
-        if (!verifyContent(content.toUtf8())) {
-            return;
-        }
-
         const QVariantMap userInfo = parseSubscriptionUserInfo(
             reply->rawHeader(QByteArrayLiteral("subscription-userinfo")));
 
-        if (id.isEmpty()) {
-            QString profileName = name;
-            if (profileName.isEmpty()) {
-                profileName = QUrl(url).host();
-            }
-            addProfile(profileName, url, content, userInfo);
-            return;
-        }
-
-        for (int i = 0; i < m_profiles.size(); ++i) {
-            QVariantMap p = m_profiles.at(i).toMap();
-            if (p.value(QStringLiteral("id")).toString() != id) {
-                continue;
-            }
-
-            const QString path = profilesDir() + "/" + p.value(QStringLiteral("fileName")).toString();
-            {
-                // Scoped so the file is flushed before the core reads it
-                QFile file(path);
-                if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-                    setError(QStringLiteral("cannot write profile file"));
-                    return;
+        // The verification and the file write happen on the pool / off the
+        // user's click; nothing here may block the GUI thread
+        verifyAsync(content.toUtf8(), [this, id, url, name, content, userInfo]() {
+            if (id.isEmpty()) {
+                QString profileName = name;
+                if (profileName.isEmpty()) {
+                    profileName = QUrl(url).host();
                 }
-                file.write(content.toUtf8());
+                addProfile(profileName, url, content, userInfo);
+                return;
             }
 
-            // An updated active profile must take effect right away
-            if (id == m_activeId) {
-                reloadRunningCore(path);
-            }
+            applyUpdate(id, content, userInfo);
+        });
+    });
+}
 
-            p.insert(QStringLiteral("updated"), QDateTime::currentSecsSinceEpoch());
-            p.insert(QStringLiteral("upload"), userInfo.value(QStringLiteral("upload"), QStringLiteral("0")).toLongLong());
-            p.insert(QStringLiteral("download"), userInfo.value(QStringLiteral("download"), QStringLiteral("0")).toLongLong());
-            p.insert(QStringLiteral("total"), userInfo.value(QStringLiteral("total"), QStringLiteral("0")).toLongLong());
-            p.insert(QStringLiteral("expire"), userInfo.value(QStringLiteral("expire"), QStringLiteral("0")).toLongLong());
-            m_profiles.replace(i, p);
-            setError({});
-            break;
+// The refresh path of fetchUrl: writes the new content over the profile's
+// file and touches its bookkeeping. An active profile takes effect right
+// away, through the pool.
+void ProfileController::applyUpdate(const QString &id,
+                                    const QString &content, const QVariantMap &userInfo)
+{
+    for (int i = 0; i < m_profiles.size(); ++i) {
+        QVariantMap p = m_profiles.at(i).toMap();
+        if (p.value(QStringLiteral("id")).toString() != id) {
+            continue;
         }
 
-        saveIndex();
-        Q_EMIT profilesChanged();
-    });
+        const QString path = profilesDir() + "/" + p.value(QStringLiteral("fileName")).toString();
+        {
+            // Scoped so the file is flushed before the core reads it
+            QFile file(path);
+            if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                setError(QStringLiteral("cannot write profile file"));
+                return;
+            }
+            file.write(content.toUtf8());
+        }
+
+        if (id == m_activeId) {
+            reloadCoreAsync(path, [](bool) {});
+        }
+
+        p.insert(QStringLiteral("updated"), QDateTime::currentSecsSinceEpoch());
+        p.insert(QStringLiteral("upload"), userInfo.value(QStringLiteral("upload"), QStringLiteral("0")).toLongLong());
+        p.insert(QStringLiteral("download"), userInfo.value(QStringLiteral("download"), QStringLiteral("0")).toLongLong());
+        p.insert(QStringLiteral("total"), userInfo.value(QStringLiteral("total"), QStringLiteral("0")).toLongLong());
+        p.insert(QStringLiteral("expire"), userInfo.value(QStringLiteral("expire"), QStringLiteral("0")).toLongLong());
+        m_profiles.replace(i, p);
+        setError({});
+        break;
+    }
+
+    saveIndex();
+    Q_EMIT profilesChanged();
 }
 
 void ProfileController::importFromUrl(const QString &url, const QString &name)
@@ -371,39 +411,43 @@ void ProfileController::updateProfile(const QString &id)
     fetchUrl(id, source, {});
 }
 
-bool ProfileController::reloadRunningCore(const QString &path)
-{
-    const QString error = KlashCore::instance()->reloadConfig(path);
-    if (!error.isEmpty()) {
-        setError(error);
-        return false;
-    }
-    return true;
-}
-
-bool ProfileController::activate(const QString &id)
+// Off the GUI thread when the core runs (the reload parses the whole
+// config); recorded outright when it does not. The outcome reaches the UI
+// through profileActivated / profileError.
+void ProfileController::activate(const QString &id)
 {
     const QVariantMap profile = findProfile(id);
     if (profile.isEmpty()) {
-        return false;
+        return;
+    }
+    if (id == m_activeId) {
+        // The active row gets clicked to be looked at, not to interrupt
+        // the traffic with a hot reload of the same config
+        return;
     }
 
     const QString path = profilesDir() + "/" + profile.value(QStringLiteral("fileName")).toString();
 
-    if (!reloadRunningCore(path)) {
-        return false;
-    }
-
     // The next startCore() must load this profile too, not whichever one
     // was active at launch
-    KlashCore::instance()->setConfigOverride(path);
+    const auto apply = [this, id, path]() {
+        KlashCore::instance()->setConfigOverride(path);
+        m_activeId = id;
+        saveIndex();
+        Q_EMIT profilesChanged();
+        Q_EMIT profileActivated(id);
+        setError({});
+    };
 
-    m_activeId = id;
-    saveIndex();
-    Q_EMIT profilesChanged();
-    Q_EMIT profileActivated(id);
-    setError({});
-    return true;
+    if (!KlashCore::instance()->coreRunning()) {
+        apply();
+        return;
+    }
+    reloadCoreAsync(path, [apply](bool ok) {
+        if (ok) {
+            apply();
+        }
+    });
 }
 
 void ProfileController::removeProfile(const QString &id)
@@ -424,9 +468,25 @@ void ProfileController::removeProfile(const QString &id)
 
     if (m_activeId == id) {
         m_activeId.clear();
-        // Fall back to the built-in default config on next start
-        KlashCore::instance()->setConfigOverride({});
-        QFile(KlashCore::instance()->configPath()).remove();
+        auto *core = KlashCore::instance();
+        // Make the fallback real right away: a running core keeps routing
+        // by the deleted profile until it is told otherwise, while Home
+        // and the remove dialog already promise the default config. The
+        // default config is a few lines, so the blocking reload stays on
+        // the GUI thread; without it the honest move is to stop.
+        const QString defaultConfig = core->configPath();
+        if (core->coreRunning()) {
+            if (QFile::exists(defaultConfig)) {
+                const QString error = core->reloadConfig(defaultConfig);
+                if (!error.isEmpty()) {
+                    setError(error);
+                }
+            } else {
+                core->stopCore();
+            }
+        }
+        core->setConfigOverride({});
+        QFile(defaultConfig).remove();
     }
 
     saveIndex();
