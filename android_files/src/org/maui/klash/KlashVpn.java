@@ -23,7 +23,7 @@ public final class KlashVpn
 
     // Asks for what is needed (VPN consent, and on Android 13+ the
     // notification permission), then starts the service
-    public static void start(Activity activity, boolean ipv6)
+    public static void start(Activity activity)
     {
         if (Build.VERSION.SDK_INT >= 33
             && activity.checkSelfPermission(NOTIFICATIONS_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
@@ -59,16 +59,13 @@ public final class KlashVpn
 
     public static void stop(Context context)
     {
-        Intent intent = new Intent(context, KlashVpnService.class);
-        intent.setAction(KlashVpnService.ACTION_STOP);
-        try {
-            context.startService(intent);
-        } catch (IllegalStateException e) {
-            // The app is in the background, and background services cannot
-            // be started. This path runs after onRevoke or the
-            // notification's Disconnect, where the service tears itself
-            // down anyway - nothing is left for this call to do.
-            Log.w(TAG, "cannot stop the service from the background", e);
+        // The service lives in this process: reach the running instance
+        // directly. An ACTION_STOP intent through startService() is refused
+        // while the app is in the background (Android 8+ background start
+        // limits), which left the service marked running and made it
+        // ignore the next Connect.
+        if (!KlashVpnService.stopRunning()) {
+            Log.i(TAG, "stop: no VPN service is running");
         }
     }
 

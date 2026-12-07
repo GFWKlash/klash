@@ -42,10 +42,12 @@ VpnController::VpnController(QObject *parent)
         }
         // The interface is up but nothing reads it: take it down again.
         // Disconnecting lands here when a stop was requested while the
-        // core was still starting and that start then failed on its own
-        if (m_backend) {
+        // core was still starting and that start then failed on its own.
+        // After a system revoke the service is already gone
+        if (m_backend && !m_vpnStopInProgress) {
             m_backend->stop();
         }
+        m_vpnStopInProgress = false;
         setState(Disconnected);
         Q_EMIT error(reason);
     });
@@ -63,9 +65,16 @@ VpnController::VpnController(QObject *parent)
         if (m_state != Disconnecting) {
             return;
         }
+        if (m_vpnStopInProgress) {
+            // The system already tore the tunnel down: whatever the core
+            // says, there is no VPN left to call connected
+            m_vpnStopInProgress = false;
+            setState(Disconnected);
+            Q_EMIT error(reason);
+            return;
+        }
         // The stop did not happen: the core and the tunnel are still up,
         // so the honest state is connected again
-        m_vpnStopInProgress = false;
         setState(Connected);
         Q_EMIT error(reason);
     });
@@ -100,6 +109,14 @@ VpnController::VpnController(QObject *parent)
     if (m_backend) {
         m_backend->restore();
     }
+}
+
+void VpnController::setBackendForTesting(std::unique_ptr<VpnBackend> backend)
+{
+    m_backend = std::move(backend);
+    m_startAfterStop = false;
+    m_vpnStopInProgress = false;
+    setState(Disconnected);
 }
 
 VpnController *VpnController::instance()
@@ -156,7 +173,7 @@ void VpnController::start()
 
 void VpnController::beginStart()
 {
-    m_backend->start(KlashCore::instance()->ipv6());
+    m_backend->start();
 }
 
 void VpnController::stop()
@@ -217,7 +234,11 @@ void VpnController::onVpnStopped(const QString &reason)
 {
     QMetaObject::invokeMethod(this, [this, reason]() {
         auto *core = KlashCore::instance();
-        if (core->tunActive() && core->coreRunning()) {
+        // A start still in flight already holds the descriptor too: it
+        // must be stopped as soon as it reports back, or the core would
+        // come up on a dead interface while the UI says disconnected
+        const bool startingOnTun = m_state == Connecting && core->coreStarting() && !core->coreRunning();
+        if ((core->tunActive() && core->coreRunning()) || startingOnTun) {
             // The descriptor is gone; the core must let go of it too.
             // The stop that follows was asked for by the system: when the
             // core reports back, the interface is already gone and the
@@ -246,12 +267,11 @@ class AndroidVpnBackend : public VpnBackend
 public:
     using VpnBackend::VpnBackend;
 
-    void start(bool ipv6) override
+    void start() override
     {
         const QJniObject activity = QNativeInterface::QAndroidApplication::context();
         QJniObject::callStaticMethod<void>("org/maui/klash/KlashVpn", "start",
-                                           "(Landroid/app/Activity;Z)V",
-                                           activity.object(), jboolean(ipv6));
+                                           "(Landroid/app/Activity;)V", activity.object());
     }
 
     void stop() override

@@ -8,7 +8,9 @@
 // incrementally (no resets for unchanged structure) and stay consistent
 // under QAbstractItemModelTester. The core lifecycle is covered too: a
 // stop issued while a start is still in flight must take the started
-// core down, and must not outlive a failed start.
+// core down, and must not outlive a failed start. So is the VPN state
+// machine, against a fake platform backend: every transition must end in
+// a state that matches the core and the interface.
 
 #include <QAbstractItemModelTester>
 #include <QJsonArray>
@@ -16,7 +18,11 @@
 #include <QJsonObject>
 #include <QSemaphore>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QtTest>
+
+#include <fcntl.h>
+#include <unistd.h>
 
 #include "ConnectionsModel.h"
 #include "KlashCore.h"
@@ -24,6 +30,7 @@
 #include "LogModel.h"
 #include "ProxiesModel.h"
 #include "ProxyGroupModel.h"
+#include "VpnController.h"
 
 namespace
 {
@@ -55,6 +62,7 @@ class GatedTransport : public KlashCoreTransport
 public:
     QSemaphore gate;
     bool failStart = false;
+    bool failStop = false;
     QStringList calls;
 
     QByteArray call(const QByteArray &request) override
@@ -67,11 +75,43 @@ public:
                 return R"({"ok":false,"error":"start failed"})";
             }
         }
+        if (method == QLatin1String("core.stop") && failStop) {
+            calls.append(method);
+            return R"({"ok":false,"error":"stop failed"})";
+        }
         calls.append(method);
         return QJsonDocument(QJsonObject{{QStringLiteral("ok"), true}})
             .toJson(QJsonDocument::Compact);
     }
 };
+
+// The platform half of the VPN, counting what the controller asks of it
+class FakeVpnBackend : public VpnBackend
+{
+public:
+    using VpnBackend::VpnBackend;
+    int starts = 0;
+    int stops = 0;
+    void start() override { ++starts; }
+    void stop() override { ++stops; }
+};
+
+// A descriptor the test can check for closed afterwards; the other end
+// is closed right away
+int openTunStandIn()
+{
+    int fds[2];
+    if (pipe(fds) != 0) {
+        return -1;
+    }
+    close(fds[1]);
+    return fds[0];
+}
+
+bool fdIsOpen(int fd)
+{
+    return fcntl(fd, F_GETFD) != -1;
+}
 
 QJsonObject proxy(const QString &name, int delay = 0, const QStringList &members = {}, const QString &now = {})
 {
@@ -355,6 +395,176 @@ private Q_SLOTS:
 
         core->detachCore();
         KlashCoreClient::instance()->setTransport(m_fake);
+    }
+
+    // ---- VPN state machine ----
+
+    // Brings the VPN up to Connected on a gated core; returns the backend
+    FakeVpnBackend *connectVpn(const std::shared_ptr<GatedTransport> &gated)
+    {
+        KlashCoreClient::instance()->setTransport(gated);
+        KlashCore::instance()->detachCore();
+        auto *vpn = VpnController::instance();
+        auto backend = std::make_unique<FakeVpnBackend>(vpn);
+        FakeVpnBackend *raw = backend.get();
+        vpn->setBackendForTesting(std::move(backend));
+        vpn->start();
+        if (vpn->state() != VpnController::Connecting || raw->starts != 1) {
+            return nullptr;
+        }
+        vpn->onTunEstablished(openTunStandIn());
+        return raw;
+    }
+
+    void finishVpnTest()
+    {
+        KlashCore::instance()->detachCore();
+        VpnController::instance()->setBackendForTesting(nullptr);
+        KlashCoreClient::instance()->setTransport(m_fake);
+    }
+
+    void vpnConnectsWhenTheCoreStartsOnTheTun()
+    {
+        auto gated = std::make_shared<GatedTransport>();
+        FakeVpnBackend *backend = connectVpn(gated);
+        QVERIFY(backend);
+        auto *vpn = VpnController::instance();
+        QTRY_VERIFY(KlashCore::instance()->coreStarting());
+        gated->gate.release();
+        QTRY_COMPARE(vpn->state(), VpnController::Connected);
+        QCOMPARE(backend->stops, 0);
+
+        vpn->stop();
+        QTRY_COMPARE(vpn->state(), VpnController::Disconnected);
+        QCOMPARE(backend->stops, 1); // the interface follows the core down
+        finishVpnTest();
+    }
+
+    void vpnStopDuringCoreStartTakesEverythingDown()
+    {
+        auto gated = std::make_shared<GatedTransport>();
+        FakeVpnBackend *backend = connectVpn(gated);
+        QVERIFY(backend);
+        auto *vpn = VpnController::instance();
+        QTRY_VERIFY(KlashCore::instance()->coreStarting());
+
+        vpn->stop();
+        QCOMPARE(vpn->state(), VpnController::Disconnecting);
+        gated->gate.release();
+        QTRY_COMPARE(vpn->state(), VpnController::Disconnected);
+        QVERIFY(!KlashCore::instance()->coreRunning());
+        QCOMPARE(backend->stops, 1);
+        finishVpnTest();
+    }
+
+    void vpnFailedStartDuringStopTakesTheTunDown()
+    {
+        auto gated = std::make_shared<GatedTransport>();
+        gated->failStart = true;
+        FakeVpnBackend *backend = connectVpn(gated);
+        QVERIFY(backend);
+        auto *vpn = VpnController::instance();
+        QTRY_VERIFY(KlashCore::instance()->coreStarting());
+
+        vpn->stop();
+        gated->gate.release();
+        QTRY_COMPARE(vpn->state(), VpnController::Disconnected);
+        QCOMPARE(backend->stops, 1);
+        finishVpnTest();
+    }
+
+    void vpnFailedStopStaysConnected()
+    {
+        auto gated = std::make_shared<GatedTransport>();
+        FakeVpnBackend *backend = connectVpn(gated);
+        QVERIFY(backend);
+        auto *vpn = VpnController::instance();
+        gated->gate.release();
+        QTRY_COMPARE(vpn->state(), VpnController::Connected);
+
+        QSignalSpy errors(vpn, &VpnController::error);
+        gated->failStop = true;
+        vpn->stop();
+        QTRY_COMPARE(errors.count(), 1);
+        // The core and the tunnel are still up: say so
+        QCOMPARE(vpn->state(), VpnController::Connected);
+        QCOMPARE(backend->stops, 0);
+        gated->failStop = false;
+        finishVpnTest();
+    }
+
+    void vpnRevokeEndsDisconnectedWithoutReachingTheService()
+    {
+        auto gated = std::make_shared<GatedTransport>();
+        FakeVpnBackend *backend = connectVpn(gated);
+        QVERIFY(backend);
+        auto *vpn = VpnController::instance();
+        gated->gate.release();
+        QTRY_COMPARE(vpn->state(), VpnController::Connected);
+
+        vpn->onVpnStopped(QStringLiteral("revoked"));
+        QTRY_COMPARE(vpn->state(), VpnController::Disconnected);
+        QVERIFY(!KlashCore::instance()->coreRunning());
+        QCOMPARE(backend->stops, 0); // the service tore itself down
+        finishVpnTest();
+    }
+
+    void vpnRevokeWithFailedStopEndsDisconnected()
+    {
+        auto gated = std::make_shared<GatedTransport>();
+        FakeVpnBackend *backend = connectVpn(gated);
+        QVERIFY(backend);
+        auto *vpn = VpnController::instance();
+        gated->gate.release();
+        QTRY_COMPARE(vpn->state(), VpnController::Connected);
+
+        QSignalSpy errors(vpn, &VpnController::error);
+        gated->failStop = true;
+        vpn->onVpnStopped(QStringLiteral("revoked"));
+        QTRY_VERIFY(errors.count() >= 2); // the revoke, then the failed stop
+        // The tunnel is gone whatever the core said
+        QCOMPARE(vpn->state(), VpnController::Disconnected);
+        QCOMPARE(backend->stops, 0);
+        gated->failStop = false;
+        finishVpnTest();
+    }
+
+    void vpnRevokeDuringCoreStartStopsTheStartedCore()
+    {
+        auto gated = std::make_shared<GatedTransport>();
+        FakeVpnBackend *backend = connectVpn(gated);
+        QVERIFY(backend);
+        auto *vpn = VpnController::instance();
+        QTRY_VERIFY(KlashCore::instance()->coreStarting());
+
+        vpn->onVpnStopped(QStringLiteral("revoked"));
+        QTRY_COMPARE(vpn->state(), VpnController::Disconnecting);
+        gated->gate.release();
+        QTRY_COMPARE(vpn->state(), VpnController::Disconnected);
+        // A core left running on the dead interface would blackhole traffic
+        QTRY_VERIFY(!KlashCore::instance()->coreRunning());
+        QVERIFY(gated->calls.contains(QStringLiteral("core.stop")));
+        QCOMPARE(backend->stops, 0);
+        finishVpnTest();
+    }
+
+    void vpnTunArrivingAfterCancelIsClosed()
+    {
+        auto *vpn = VpnController::instance();
+        auto backend = std::make_unique<FakeVpnBackend>(vpn);
+        FakeVpnBackend *raw = backend.get();
+        vpn->setBackendForTesting(std::move(backend));
+        QCOMPARE(vpn->state(), VpnController::Disconnected);
+
+        // The user cancelled while the system was still building the
+        // interface: nobody will ever read this descriptor
+        const int fd = openTunStandIn();
+        QVERIFY(fdIsOpen(fd));
+        vpn->onTunEstablished(fd);
+        QTRY_VERIFY(!fdIsOpen(fd));
+        QCOMPARE(raw->stops, 1);
+        QVERIFY(!KlashCore::instance()->coreStarting());
+        finishVpnTest();
     }
 };
 

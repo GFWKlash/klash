@@ -24,7 +24,10 @@ public:
     }
     virtual ~VpnBackend() = default;
 
-    virtual void start(bool ipv6) = 0;
+    // Both address families always ride the tunnel (leaving IPv6 out
+    // would leak it around the VPN); whether AAAA records resolve is the
+    // core's own ipv6 setting
+    virtual void start() = 0;
     virtual void stop() = 0;
     // Called once at startup, e.g. to pick up a tunnel that is still up
     virtual void restore() {}
@@ -76,6 +79,10 @@ public:
     void onRemoteConnected();
     // The system VPN went down; reason is empty for a requested stop
     void onVpnStopped(const QString &reason);
+
+    // Unit tests only: puts a fake platform half in place and forgets any
+    // state, so the state machine can be driven without a real VPN
+    void setBackendForTesting(std::unique_ptr<VpnBackend> backend);
 
 signals:
     void stateChanged();

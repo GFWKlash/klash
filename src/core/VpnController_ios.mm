@@ -14,6 +14,7 @@
 
 #include <QDebug>
 #include <QDeadlineTimer>
+#include <QMutex>
 #include <QThread>
 
 #include "KlashCore.h"
@@ -27,12 +28,18 @@
 namespace
 {
 
-// Above any single core call: a whole-group delay test takes up to 5 s in
-// the extension, and it goes through this relay too (15.0)
+// Workers (delay tests, reloads, starts) wait long enough for any single
+// core call: a whole-group delay test takes up to 5 s in the extension
 constexpr double kRelayTimeoutSeconds = 15.0;
-// After one timed-out call, further calls fail fast for this long: a dead
-// extension must not stall every 250 ms log poll behind a full timeout
+// The GUI thread waits far less: every second it spends here is a frozen
+// screen, and what it asks (polls, patches, selections) answers in
+// milliseconds from a healthy extension
+constexpr double kRelayMainThreadTimeoutSeconds = 2.0;
+// After a timed-out call, further calls fail fast for a while: a dead
+// extension must not stall every 250 ms log poll behind a timeout. The
+// pause doubles with each consecutive timeout, up to the cap
 constexpr int kRelayBackoffMs = 3000;
+constexpr int kRelayBackoffMaxMs = 60000;
 
 // Turns an NE error into a sentence a user can act on; the system text
 // ("IPC failed", "permission denied") only goes in parentheses
@@ -82,16 +89,16 @@ public:
 
     QByteArray call(const QByteArray &request) override
     {
-        // Calls run on the GUI thread (the models' poll timers live
-        // there), so a stuck extension stalls the UI for as long as this
-        // waits. The backoff keeps that to one full timeout, not one per
-        // poll tick.
-        if (!m_backoff.isForever() && !m_backoff.hasExpired()) {
-            return errorResponse(QStringLiteral("the tunnel is not responding"));
+        // Calls come from the GUI thread (the models' poll timers live
+        // there) and from pool workers alike
+        {
+            QMutexLocker lock(&m_mutex);
+            if (!m_backoff.hasExpired()) {
+                return errorResponse(QStringLiteral("the tunnel is not responding"));
+            }
         }
 
         __block NSData *reply = nil;
-        __block BOOL done = NO;
         dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
 
         NSError *error = nil;
@@ -99,7 +106,7 @@ public:
                                              returnError:&error
                                          responseHandler:^(NSData *response) {
                                              reply = response;
-                                             done = YES;
+                                             // The signal publishes reply to the waiter
                                              dispatch_semaphore_signal(semaphore);
                                          }];
         if (!sent) {
@@ -107,23 +114,31 @@ public:
                                        : QStringLiteral("the tunnel is not reachable"));
         }
 
-        const NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:kRelayTimeoutSeconds];
+        bool answered = false;
         if ([NSThread isMainThread]) {
             // The response handler may be scheduled on the main queue:
-            // keep the run loop turning instead of blocking it
-            while (!done && [deadline timeIntervalSinceNow] > 0) {
+            // keep the run loop turning instead of blocking it, and take
+            // the semaphore (never a plain flag) to see the answer
+            const NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:kRelayMainThreadTimeoutSeconds];
+            while (!(answered = dispatch_semaphore_wait(semaphore, DISPATCH_TIME_NOW) == 0)
+                   && [deadline timeIntervalSinceNow] > 0) {
                 [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode
                                          beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
             }
         } else {
-            dispatch_semaphore_wait(semaphore,
-                                    dispatch_time(DISPATCH_TIME_NOW, int64_t(kRelayTimeoutSeconds * NSEC_PER_SEC)));
+            answered = dispatch_semaphore_wait(
+                           semaphore,
+                           dispatch_time(DISPATCH_TIME_NOW, int64_t(kRelayTimeoutSeconds * NSEC_PER_SEC)))
+                == 0;
         }
 
-        if (!done || !reply) {
-            m_backoff.setRemainingTime(kRelayBackoffMs, Qt::CoarseTimer);
+        QMutexLocker lock(&m_mutex);
+        if (!answered || !reply) {
+            m_backoffMs = m_backoffMs == 0 ? kRelayBackoffMs : qMin(m_backoffMs * 2, kRelayBackoffMaxMs);
+            m_backoff.setRemainingTime(m_backoffMs, Qt::CoarseTimer);
             return errorResponse(QStringLiteral("the tunnel did not answer"));
         }
+        m_backoffMs = 0;
         m_backoff = QDeadlineTimer();
         return QByteArray::fromNSData(reply);
     }
@@ -137,9 +152,11 @@ private:
     }
 
     NETunnelProviderSession *m_session;
-    // Forever when the tunnel answers; a short deadline after a timeout,
-    // during which calls fail fast instead of waiting again
+    QMutex m_mutex;
+    // Expired (a default QDeadlineTimer) while the tunnel answers; after a
+    // timeout, the window during which calls fail fast instead of waiting
     QDeadlineTimer m_backoff;
+    int m_backoffMs = 0;
 };
 
 class IosVpnBackend : public VpnBackend
@@ -168,14 +185,13 @@ public:
         });
     }
 
-    void start(bool ipv6) override
+    void start() override
     {
         auto *core = KlashCore::instance();
         const QString config = core->configOverride().isEmpty() ? core->configPath() : core->configOverride();
         NSDictionary *options = @{
             @"config" : config.toNSString(),
             @"home" : KlashPaths::coreHome().toNSString(),
-            @"ipv6" : @(ipv6),
         };
 
         withManager(YES, ^(NETunnelProviderManager *manager, NSError *error) {

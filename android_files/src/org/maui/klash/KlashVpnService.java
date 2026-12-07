@@ -12,6 +12,8 @@ import android.net.LinkProperties;
 import android.net.Network;
 import android.net.VpnService;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.util.Log;
 
@@ -38,6 +40,34 @@ public class KlashVpnService extends VpnService
     private static final String ADDRESS6 = "fdfe:dcba:9876::1";
 
     private boolean mRunning = false;
+
+    // The live service, for stops asked from the app (see stopRunning).
+    // Set and cleared on the main thread, read from any.
+    private static volatile KlashVpnService sInstance;
+
+    // Shuts the running service down without going through startService(),
+    // which Android refuses for an app in the background. Safe from any
+    // thread; returns false when no service is up.
+    static boolean stopRunning()
+    {
+        if (sInstance == null) {
+            return false;
+        }
+        new Handler(Looper.getMainLooper()).post(() -> {
+            final KlashVpnService service = sInstance;
+            if (service != null) {
+                service.shutdown(null);
+            }
+        });
+        return true;
+    }
+
+    @Override
+    public void onCreate()
+    {
+        super.onCreate();
+        sInstance = this;
+    }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId)
@@ -118,6 +148,9 @@ public class KlashVpnService extends VpnService
     @Override
     public void onDestroy()
     {
+        if (sInstance == this) {
+            sInstance = null;
+        }
         if (mRunning) {
             mRunning = false;
             KlashVpn.nativeOnStopped(null);

@@ -187,14 +187,31 @@ func startCore(path string, checkPort bool, fd int) (requested, actual int, err 
 		raw.MixedPort = fallbackPort(raw.MixedPort)
 	}
 
-	tunFd = fd
+	// The descriptor mihomo gets: a copy where the platform handed the
+	// original over (Android, see tunfd_android.go), else the original
+	coreFd := fd
+	if fd > 0 && tunFdHandedOver {
+		if coreFd, err = copyTunFd(fd); err != nil {
+			closeTunFd(fd)
+			return 0, 0, fmt.Errorf("cannot take over the TUN descriptor: %w", err)
+		}
+	}
+	// Once the start is decided, the handed-over original has done its job
+	releaseOriginal := func() {
+		if coreFd != fd {
+			closeTunFd(fd)
+		}
+	}
+
+	tunFd = coreFd
 	applyKlashOverrides(raw)
 
 	cfg, err := config.ParseRawConfig(raw)
 	if err != nil {
 		// Remembered above but no listener owns the descriptor yet
 		tunFd = 0
-		closeTunFd(fd)
+		closeTunFd(coreFd)
+		releaseOriginal()
 		return 0, 0, err
 	}
 
@@ -206,12 +223,20 @@ func startCore(path string, checkPort bool, fd int) (requested, actual int, err 
 	if fd > 0 && !P.GetTunConf().Enable {
 		reason := lastErrorLog()
 		stopCoreLocked()
+		// A listener that failed after wrapping the copy closed it; one
+		// that failed before never took it, and it would keep the
+		// interface up with nobody reading it
+		if coreFd != fd && sameOpenFile(coreFd, fd) {
+			closeTunFd(coreFd)
+		}
+		releaseOriginal()
 		if reason == "" {
 			reason = "the TUN interface could not be started"
 		}
 		return 0, 0, fmt.Errorf("%s", reason)
 	}
 
+	releaseOriginal()
 	running = true
 	return requested, cfg.General.MixedPort, nil
 }
